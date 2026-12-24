@@ -84,8 +84,9 @@ Download the latest version from
 - Your files never leave your Mac. No account, no telemetry, no analytics.
 - The only connection is the update check (Sparkle) to `updates.dangkhoabach.vn`, which can be
   turned off.
-- Files are read and changed by a separate program in a sandbox that has no network and may write
-  only to the folder of its job and to its cache. That folder is deleted when the work is done.
+- The work on your files is done by a separate program in a sandbox that has no network and may
+  write only to the folder of its job and to its cache. That folder is deleted when the work is
+  done. The small pictures of the pages are drawn by macOS, in the app itself.
 - Passwords are kept in memory only, and never appear in the list of running programs or in a log.
 
 ## Limitations
