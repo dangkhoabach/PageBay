@@ -1,0 +1,36 @@
+import CoreGraphics
+import Foundation
+
+public enum Protection {
+    /// Preview refuses the right password when it has an accent, although
+    /// other readers take it, so only plain characters may be set.
+    public static func isUsable(_ password: String) -> Bool {
+        !password.isEmpty && password.utf8.count <= 127 && password.unicodeScalars.allSatisfy { (0x20...0x7E).contains($0.value) }
+    }
+}
+
+extension Workspace {
+    /// AES-256, the only kind PageBay writes.
+    func encrypt(_ file: OpenedPDF, password: String, to output: URL) throws {
+        guard Protection.isUsable(password) else { throw Failure(.passwordCharacters) }
+        // The owner password is random: whoever opens the file has all rights.
+        try qpdf.run([file.url.path, "--encrypt", "--user-password=" + password, "--owner-password=" + UUID().uuidString, "--bits=256", "--",
+                      "--object-streams=generate", output.path], in: folder)
+        guard let written = CGPDFDocument(output as CFURL), written.isEncrypted, !written.isUnlocked, written.unlockWithPassword(password),
+              written.numberOfPages == file.pageCount else { throw Failure(.toolFailed, "the result is not protected") }
+    }
+
+    func removeProtection(_ file: OpenedPDF, to output: URL) throws {
+        try qpdf.run([file.url.path, "--object-streams=generate", output.path], in: folder)
+        guard CGPDFDocument(output as CFURL)?.isEncrypted == false else { throw Failure(.toolFailed, "the result is still protected") }
+        try check(output, pages: file.pageCount)
+    }
+
+    func clean(_ file: OpenedPDF, information: Bool, flatten: Bool, to output: URL) throws {
+        let objects = try PDFObjects(of: file.url, with: qpdf, in: folder)
+        try objects.write(information ? objects.withoutDetails : [:], to: output, with: qpdf, in: folder,
+                          options: flatten ? ["--generate-appearances", "--flatten-annotations=all"] : [])
+        try check(output, pages: file.pageCount)
+        if let protection = file.protection { try protect(output, like: protection) }
+    }
+}

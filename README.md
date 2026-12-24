@@ -1,0 +1,170 @@
+# PageBay
+
+![Choosing between four levels of compression: each page is a bar that shows what it weighs now and what will be left, then three files are made smaller](docs/screenshots/compress-levels.webp)
+
+A native macOS app (Swift, SwiftUI and AppKit) for the everyday work with PDF files: put pages
+together and take them apart, make files small enough to send, make scans searchable, turn
+pictures into PDFs and back, set passwords and take out personal details. Everything happens on
+your Mac, and your originals stay as they are.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/pages-dark.webp"><img src="docs/screenshots/pages-light.webp" alt="Pages: eighteen pages from three files laid out as sheets of paper, three of them chosen"></picture>
+
+## What it does
+
+- **Pages.** Drop PDFs, pictures or whole folders and see every page as a sheet of paper, with a
+  colour for the file it came from. Drag pages into order, turn them, take them out, undo. Save
+  all of them or only the chosen ones as one PDF, or split them: every page its own file, a few
+  pages in each, or the ranges you write.
+- **Compress.** Four levels, each with its size before you press the button, worked out from the
+  pictures in your files, and a bar for every page. Or name a limit in megabytes, and PageBay finds
+  the best level that stays under it; when nothing does, it says how small the file gets. Text and
+  drawings stay sharp: only pictures are changed.
+- **Text.** Makes a scan searchable, so its words can be found, selected and copied, with the
+  text recognition of macOS. The page keeps looking the same, and pages that have text already
+  are left alone. macOS often mistakes one Vietnamese tone mark for another; PageBay compares
+  doubtful words with a list of word pairs and corrects the tone.
+- **Pictures.** Pictures to PDF, on A4 or at their own size, turned upright and searchable if you
+  like; every page of a TIFF counts. PDF to JPEG or PNG, at the resolution you choose. The place
+  and the camera of a photo do not go into the PDF.
+- **Protect and clean.** Set a password (AES-256), or remove one you know. Take out the author,
+  the program, the dates and hidden descriptions, those inside pages and pictures too. Make
+  notes, stamps and filled-in boxes part of the page.
+- **Queue.** Many files at once, with the time left. One that fails doesn't stop the others, and
+  says why.
+- **From Finder.** Open With, the Dock icon, and three entries in the Services menu of chosen
+  files: *Put Together with PageBay*, *Make Smaller with PageBay* and *Make Searchable with
+  PageBay*.
+
+A result gets a name of its own beside the original, or goes to a folder you choose, and no other
+file is ever replaced without asking. If you turn on "Replace the original" in Settings, the
+original goes to the Trash once the new file is complete.
+
+It runs in English and Vietnamese, light and dark.
+
+<table>
+  <tr>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/compress-dark.webp"><img src="docs/screenshots/compress-light.webp" alt="Compress: four levels with their sizes, and what every page of three files weighs before and after"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/text-dark.webp"><img src="docs/screenshots/text-light.webp" alt="Text: pages that had text, pages read just now, and pages that are still only pictures"></picture></td>
+  </tr>
+  <tr>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/pictures-dark.webp"><img src="docs/screenshots/pictures-light.webp" alt="Pictures: six pictures in order, with the paper, the margins and the quality of the PDF"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/protect-dark.webp"><img src="docs/screenshots/protect-light.webp" alt="Protect and clean: set a password, remove one, take out the details, fix notes in place"></picture></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/queue-dark.webp"><img src="docs/screenshots/queue-light.webp" width="640" alt="Queue: nine finished jobs, each with its new file and what came of it"></picture></td>
+  </tr>
+</table>
+
+The documents in the pictures were made up.
+
+## Requirements
+
+macOS 14 Sonoma or later, Apple silicon or Intel.
+
+- Developed and tested on an Apple silicon Mac with macOS 27.3. Older versions of macOS have not
+  been tried.
+- **The Intel build has not been tried on a real Intel Mac**, only under Rosetta.
+- Which languages can be read depends on your version of macOS.
+
+## Install
+
+Download the latest version from
+[apps.dangkhoabach.vn/pagebay](https://apps.dangkhoabach.vn/pagebay) or from
+[Releases](https://github.com/dangkhoabach/PageBay/releases), and drag PageBay to Applications.
+
+- The app is signed with an Apple Development certificate, not a Developer ID, and is not
+  notarized, so macOS blocks the first launch. Open it once from
+  **System Settings → Privacy & Security → Open Anyway**.
+- macOS may ask whether PageBay may read your Desktop, Documents or Downloads folder. It is needed
+  to save a result beside a file there.
+- Updates arrive through **Check for Updates…**, signed with the release key.
+
+## Privacy
+
+- Your files never leave your Mac. No account, no telemetry, no analytics.
+- The only connection is the update check (Sparkle) to `updates.dangkhoabach.vn`, which can be
+  turned off.
+- Files are read and changed by a separate program in a sandbox that has no network and may write
+  only to the folder of its job and to its cache. That folder is deleted when the work is done.
+- Passwords are kept in memory only, and never appear in the list of running programs or in a log.
+
+## Limitations
+
+- PageBay does not edit the text of a page, fill in forms or sign documents. It says when a file is
+  digitally signed: any change breaks the signature, so the new file loses it and the original
+  keeps it.
+- Recognised text can be wrong, names and numbers above all. Check them before you quote from a
+  scan. Handwriting is not what it is made for.
+- A password may use letters without accents, digits and signs only: Preview does not accept others,
+  even when they are right.
+- Compressing does little for a file without pictures.
+- Very unusual files, such as those that break the PDF format on purpose, can look different
+  afterwards. The original is there to compare.
+
+## How it works
+
+- **`PageBayCore`** (Swift package): reads what a file is made of, arranges pages, works out and
+  applies compression, places the recognised text, and names and delivers the results. It is
+  tested headless, against real files it makes itself.
+- **`pdfwork`** runs that package as a program of its own, one job after the other, so a damaged
+  file can never take the app down with it.
+- **[qpdf](https://github.com/qpdf/qpdf)** changes the PDF files themselves. It is built from the
+  unmodified source in [`ThirdParty`](ThirdParty) when the app builds.
+- **`PageBayApp`** (SwiftUI and AppKit): the window, the queue, the Services and updates.
+- Text is recognised by the Vision framework of macOS. The table behind the correction of tone
+  marks counts syllables and pairs in Vietnamese laws from the official gazette; see
+  [`scripts/build-tone-table.py`](scripts/build-tone-table.py).
+
+## Build from source
+
+Requirements: Xcode 26 or later, and CMake (`brew install cmake`) for qpdf.
+
+```zsh
+cp Local.xcconfig.example Local.xcconfig   # then pick a signing identity in it
+open PageBay.xcodeproj
+```
+
+Tests:
+
+```zsh
+./scripts/build-qpdf.sh                    # once, for the package's own tests
+cd PageBayCore && swift test && cd ..
+xcodebuild test -project PageBay.xcodeproj -scheme PageBayApp -destination 'platform=macOS'
+```
+
+The tests draw their own documents and work in temporary folders. A debug build can open on a page
+with files and settings of its own, for a look or a screenshot:
+`PageBay -page compress -files "/a.pdf:/b.pdf" -settings /tmp/settings.json`.
+
+The app icon is `PageBayApp/Resources/AppIcon.icon`, an Icon Composer document with a default, a
+dark and a tinted look; Xcode also makes the icon for macOS 14 and 15 from it.
+`swift scripts/generate-app-icon.swift` draws the same picture as PNG files, for use outside the
+app.
+
+Releases are built, verified and packaged locally: see [docs/release.md](docs/release.md).
+
+## Forking
+
+Change these before you ship your own build, so it doesn't share data or updates with the
+official app:
+
+- `PRODUCT_BUNDLE_IDENTIFIER` in the Xcode project.
+- `SUFeedURL` and `SUPublicEDKey` in `PageBayApp/Info.plist`, with your own Sparkle key.
+
+## Security
+
+Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+Issues are welcome. This is a personal project, so pull requests are read but may not be merged.
+
+## License
+
+[MIT](LICENSE) for the source code. The PageBay name and app icon are not covered by the license;
+use your own for a fork.
+
+PageBay contains qpdf (Apache 2.0), libjpeg-turbo (IJG and BSD) and Sparkle (MIT);
+their notices are in
+[`ThirdPartyNotices.txt`](PageBayApp/Resources/ThirdPartyNotices.txt) and in the app under
+Settings.

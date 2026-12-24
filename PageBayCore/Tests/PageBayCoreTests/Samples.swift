@@ -1,0 +1,150 @@
+import AppKit
+import CoreGraphics
+import CoreText
+import Foundation
+import ImageIO
+import PDFKit
+import UniformTypeIdentifiers
+@testable import PageBayCore
+
+/// Files made on the spot, so that no real document is needed.
+final class Samples {
+    static let sentences = [
+        "Cộng hòa xã hội chủ nghĩa Việt Nam, độc lập, tự do, hạnh phúc.",
+        "Biên bản nghiệm thu khối lượng công việc hoàn thành đợt hai.",
+        "Hai bên thống nhất các điều khoản dưới đây kể từ ngày ký.",
+        "Thời gian nghỉ giữa giờ được tính vào giờ làm việc bình thường.",
+        "Tổng giá trị thanh toán đã bao gồm thuế giá trị gia tăng.",
+        "The original document stays unchanged on this computer.",
+    ]
+
+    let folder: URL
+    static let qpdf: URL? = {
+        let package = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let candidates: [String?] = [ProcessInfo.processInfo.environment["PAGEBAY_QPDF"], package.deletingLastPathComponent().appendingPathComponent("build/qpdf").path]
+        return candidates.compactMap { $0 }.first(where: FileManager.default.isExecutableFile(atPath:)).map(URL.init(fileURLWithPath:))
+    }()
+    static let tones = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().appendingPathComponent("PageBayApp/Resources/tones-vi.txt")
+
+    init() {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("PageBayTests-\(UUID().uuidString)")
+        try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
+    func url(_ name: String) -> URL { folder.appendingPathComponent(name) }
+
+    func runner() -> JobRunner { JobRunner(root: folder.appendingPathComponent("work"), qpdf: Self.qpdf!, toneTable: Self.tones) }
+
+    /// Pages with real text; page n starts with "<title> page n".
+    func text(_ name: String, pages: Int, title: String = "Alpha") -> URL {
+        let url = url(name)
+        let context = CGContext(url as CFURL, mediaBox: nil, nil)!
+        for page in 1...pages {
+            var box = CGRect(x: 0, y: 0, width: 595, height: 842)
+            context.beginPage(mediaBox: &box)
+            Self.draw(["\(title) page \(page)"] + Self.sentences, in: context, size: 12)
+            context.endPage()
+        }
+        context.closePDF()
+        return url
+    }
+
+    /// Pages that are pictures of text, like a scanner makes them.
+    func scan(_ name: String, pages: Int = 1, resolution: Double = 200, colour: Bool = false, rotation: Int = 0, lossless: Bool = false) -> URL {
+        let url = url(name), document = PDFDocument()
+        for page in 1...pages {
+            let picture = Self.picture(resolution: resolution, colour: colour, title: "Trang số \(page)")
+            let data = NSMutableData(), box = CGRect(x: 0, y: 0, width: 595, height: 842)
+            let consumer = CGDataConsumer(data: data)!
+            var media = box
+            let context = CGContext(consumer: consumer, mediaBox: &media, nil)!
+            context.beginPage(mediaBox: &media)
+            context.draw(lossless ? picture : Self.jpeg(picture, 0.9), in: box)
+            context.endPage()
+            context.closePDF()
+            let made = PDFDocument(data: data as Data)!.page(at: 0)!
+            made.rotation = rotation
+            document.insert(made, at: document.pageCount)
+        }
+        document.write(to: url)
+        return url
+    }
+
+    func photo(_ name: String, type: UTType, width: Int, height: Int, orientation: Int = 1) -> URL {
+        let url = url(name)
+        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        // Red marks the top left corner of the stored picture.
+        context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+        context.fill(CGRect(x: 0, y: height * 3 / 4, width: width / 4, height: height / 4))
+        let target = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(target, context.makeImage()!, [kCGImagePropertyOrientation: orientation] as CFDictionary)
+        CGImageDestinationFinalize(target)
+        return url
+    }
+
+    private static func picture(resolution: Double, colour: Bool, title: String) -> CGImage {
+        let width = Int(595 * resolution / 72), height = Int(842 * resolution / 72)
+        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.scaleBy(x: resolution / 72, y: resolution / 72)
+        draw([title] + sentences, in: context, size: 13)
+        if colour {
+            context.setStrokeColor(red: 0.85, green: 0.1, blue: 0.1, alpha: 1)
+            context.setLineWidth(5)
+            context.strokeEllipse(in: CGRect(x: 380, y: 120, width: 110, height: 110))
+        }
+        // Paper is never quite even; the same noise each time keeps tests steady.
+        let pixels = context.data!.assumingMemoryBound(to: UInt8.self)
+        var seed: UInt32 = 7
+        for index in 0..<context.bytesPerRow * height where index % 4 != 3 {
+            seed = seed &* 1_664_525 &+ 1_013_904_223
+            pixels[index] = UInt8(max(0, min(255, Int(pixels[index]) - Int(seed >> 28))))
+        }
+        return context.makeImage()!
+    }
+
+    private static func jpeg(_ image: CGImage, _ quality: Double) -> CGImage {
+        let data = NSMutableData()
+        let target = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(target, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        CGImageDestinationFinalize(target)
+        return CGImage(jpegDataProviderSource: CGDataProvider(data: data)!, decode: nil, shouldInterpolate: true, intent: .defaultIntent)!
+    }
+
+    private static func draw(_ lines: [String], in context: CGContext, size: CGFloat) {
+        let font = CTFontCreateWithName("Times New Roman" as CFString, size, nil)
+        for (index, line) in lines.enumerated() {
+            context.textPosition = CGPoint(x: 60, y: 760 - Double(index) * 30)
+            CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: line, attributes: [.font: font])), context)
+        }
+    }
+}
+
+func pageText(_ path: String, _ page: Int = 1, password: String? = nil) -> String {
+    let document = PDFDocument(url: URL(fileURLWithPath: path))
+    if let password { document?.unlock(withPassword: password) }
+    return document?.page(at: page - 1)?.string ?? ""
+}
+
+/// Largest difference between two pages at 72 dpi, from 0 to 255.
+func difference(_ first: URL, _ second: URL, page: Int = 1) -> Int {
+    func pixels(_ url: URL) -> [UInt8] {
+        let document = PDFDocument(url: url)!, page = document.page(at: page - 1)!
+        defer { withExtendedLifetime(document) {} }
+        var bytes = [UInt8](repeating: 255, count: 842 * 842)
+        bytes.withUnsafeMutableBytes {
+            let context = CGContext(data: $0.baseAddress, width: 842, height: 842, bitsPerComponent: 8, bytesPerRow: 842, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!
+            page.draw(with: .cropBox, to: context)
+        }
+        return bytes
+    }
+    return zip(pixels(first), pixels(second)).map { abs(Int($0) - Int($1)) }.max() ?? 255
+}

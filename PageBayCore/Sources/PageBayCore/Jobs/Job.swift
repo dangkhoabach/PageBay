@@ -1,0 +1,70 @@
+import Foundation
+
+/// One thing to do with one or more files. The app writes it as a line of
+/// JSON to `pdfwork` and gets events back the same way.
+public struct Job: Codable, Sendable {
+    public enum Action: Codable, Equatable, Sendable {
+        case inspect
+        case assemble(pages: [PagePick])
+        /// One result per group of page numbers.
+        case split(groups: [[Int]])
+        case compress(CompressionLevel)
+        /// Goes from the lightest level down until the result fits.
+        case compressToFit(bytes: Int)
+        case estimate(levels: [CompressionLevel])
+        case recognise(languages: [String], fixTones: Bool)
+        case picturesToPDF(paper: PaperSize, margin: Double)
+        case pagesToPictures(PictureExport)
+        case removePassword
+        case setPassword(String)
+        case clean(information: Bool, flatten: Bool)
+    }
+
+    public var id: UUID
+    public var sources: [Source]
+    public var action: Action
+
+    public init(id: UUID = UUID(), sources: [Source], action: Action) {
+        self.id = id
+        self.sources = sources
+        self.action = action
+    }
+}
+
+public struct JobEvent: Codable, Sendable {
+    public enum Kind: Codable, Equatable, Sendable {
+        case progress(done: Int, total: Int)
+        case finished(Outcome)
+        case failed(Failure)
+    }
+
+    public var id: UUID
+    public var kind: Kind
+
+    public init(id: UUID, kind: Kind) {
+        self.id = id
+        self.kind = kind
+    }
+}
+
+public struct SizeEstimate: Codable, Equatable, Sendable {
+    public var level: CompressionLevel
+    public var bytes: Int
+    /// What the pictures of each page would come to, as in `Inspection.Page`.
+    public var pictures: [Int]
+    /// How many pictures were tried out.
+    public var sample: Int
+    public var isExact: Bool
+}
+
+public struct Outcome: Codable, Equatable, Sendable {
+    /// Finished files in the job's folder, for the app to move into place.
+    /// Empty when nothing had to change.
+    public var files: [String] = []
+    public var inspection: Inspection?
+    public var compression: CompressionResult?
+    public var estimates: [SizeEstimate]?
+    public var recognition: RecognitionResult?
+
+    public init() {}
+}

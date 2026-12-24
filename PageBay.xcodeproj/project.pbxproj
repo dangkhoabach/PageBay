@@ -1,0 +1,449 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		6B972402842C91C0715FAFDF /* qpdf in Embed Helpers */ = {isa = PBXBuildFile; fileRef = BD4CFD55973D5B811616ED30 /* qpdf */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		A893F5CE18F47A57F54AE064 /* pdfwork in Embed Helpers */ = {isa = PBXBuildFile; productRef = 913B8B88F4CB0EEEC34655C8 /* pdfwork */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		10C3883A5402EE46E3B4818F /* PageBayCore in Frameworks */ = {isa = PBXBuildFile; productRef = 6CC965F6DDC7033F49CB9CFA /* PageBayCore */; };
+		31A45A303B9BCC639B98E9F6 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 411C095B4FAAEC5D8D942CDA /* Sparkle */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		21FAB4286030CE6C3F094154 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B8A6C0A6397983D0AAD7FB39 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 832A6E3804C084B6CBE4E154;
+			remoteInfo = PageBayApp;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		E52C94FADD0F478C07E8F310 /* Embed Helpers */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
+			files = (
+				6B972402842C91C0715FAFDF /* qpdf in Embed Helpers */,
+				A893F5CE18F47A57F54AE064 /* pdfwork in Embed Helpers */,
+			);
+			name = "Embed Helpers";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		BD4CFD55973D5B811616ED30 /* qpdf */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = qpdf; sourceTree = BUILT_PRODUCTS_DIR; };
+		08EF34051EF7D2A0F22163C8 /* PageBayAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PageBayAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		9B7EA9FD5EC1CF6A468FB4B8 /* PageBay.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PageBay.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4A92262A3384E7A4006D8609 /* Local.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Local.xcconfig; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		5939059E6A59EC3407FBD12B /* Exceptions for "PageBayApp" folder in "PageBayApp" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 832A6E3804C084B6CBE4E154 /* PageBayApp */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		9F82076A8D84308BFDFD096F /* PageBayApp */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5939059E6A59EC3407FBD12B /* Exceptions for "PageBayApp" folder in "PageBayApp" target */,
+			);
+			path = PageBayApp;
+			sourceTree = "<group>";
+		};
+		4C11EEE3D5F86641C5299A8A /* PageBayAppTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PageBayAppTests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		F736A317CD8A552FC08BCCF8 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4BED2A2E237761E96DF98E02 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				10C3883A5402EE46E3B4818F /* PageBayCore in Frameworks */,
+				31A45A303B9BCC639B98E9F6 /* Sparkle in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		D540F65D0097817C60680027 = {
+			isa = PBXGroup;
+			children = (
+				4A92262A3384E7A4006D8609 /* Local.xcconfig */,
+				9F82076A8D84308BFDFD096F /* PageBayApp */,
+				4C11EEE3D5F86641C5299A8A /* PageBayAppTests */,
+				2FFCA4E58044F3A01AEBCE2F /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		2FFCA4E58044F3A01AEBCE2F /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				9B7EA9FD5EC1CF6A468FB4B8 /* PageBay.app */,
+				BD4CFD55973D5B811616ED30 /* qpdf */,
+				08EF34051EF7D2A0F22163C8 /* PageBayAppTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		67C10FC503DA8AD52528A1CF /* PageBayAppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7BF8BE69CAD55D4B65781B3E /* Build configuration list for PBXNativeTarget "PageBayAppTests" */;
+			buildPhases = (
+				00BE48F652DF03B818C114FA /* Sources */,
+				F736A317CD8A552FC08BCCF8 /* Frameworks */,
+				0061EAF4728FB4B34BEF4301 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F1A3AA2433BD54F15138258E /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				4C11EEE3D5F86641C5299A8A /* PageBayAppTests */,
+			);
+			name = PageBayAppTests;
+			packageProductDependencies = (
+			);
+			productName = PageBayAppTests;
+			productReference = 08EF34051EF7D2A0F22163C8 /* PageBayAppTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		832A6E3804C084B6CBE4E154 /* PageBayApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A0019AE00D7C130FC04E0586 /* Build configuration list for PBXNativeTarget "PageBayApp" */;
+			buildPhases = (
+				07B3E6C6DB4B806A84B792CB /* Build qpdf */,
+				544AFF7E05FE1CEA2CE2B4CE /* Sources */,
+				4BED2A2E237761E96DF98E02 /* Frameworks */,
+				8F1A9D2B80A6627CA892B398 /* Resources */,
+				E52C94FADD0F478C07E8F310 /* Embed Helpers */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				9F82076A8D84308BFDFD096F /* PageBayApp */,
+			);
+			name = PageBayApp;
+			packageProductDependencies = (
+				6CC965F6DDC7033F49CB9CFA /* PageBayCore */,
+				913B8B88F4CB0EEEC34655C8 /* pdfwork */,
+				411C095B4FAAEC5D8D942CDA /* Sparkle */,
+			);
+			productName = PageBayApp;
+			productReference = 9B7EA9FD5EC1CF6A468FB4B8 /* PageBay.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B8A6C0A6397983D0AAD7FB39 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
+			};
+			buildConfigurationList = 66286324BA560988F044ED05 /* Build configuration list for PBXProject "PageBay" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+				vi,
+			);
+			mainGroup = D540F65D0097817C60680027;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				AB325C7D0658E8B041B67E1C /* XCRemoteSwiftPackageReference "Sparkle" */,
+				C8630B356A8A3E55E1C0155D /* XCLocalSwiftPackageReference "PageBayCore" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 2FFCA4E58044F3A01AEBCE2F /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				832A6E3804C084B6CBE4E154 /* PageBayApp */,
+				67C10FC503DA8AD52528A1CF /* PageBayAppTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0061EAF4728FB4B34BEF4301 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8F1A9D2B80A6627CA892B398 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		07B3E6C6DB4B806A84B792CB /* Build qpdf */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/ThirdParty/qpdf/qpdf-12.4.4.tar.gz",
+				"$(SRCROOT)/ThirdParty/libjpeg-turbo/libjpeg-turbo-3.2.2.tar.gz",
+				"$(SRCROOT)/scripts/build-qpdf.sh",
+			);
+			name = "Build qpdf";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(BUILT_PRODUCTS_DIR)/qpdf",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/scripts/build-qpdf.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		00BE48F652DF03B818C114FA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		544AFF7E05FE1CEA2CE2B4CE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F1A3AA2433BD54F15138258E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 832A6E3804C084B6CBE4E154 /* PageBayApp */;
+			targetProxy = 21FAB4286030CE6C3F094154 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		601ACBEF3FEA2E71DBE460D6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dangkhoabach.pagebay.tests;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PageBay.app/Contents/MacOS/PageBay";
+			};
+			name = Release;
+		};
+		7DE8ABDFB719F428337522E2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4A92262A3384E7A4006D8609 /* Local.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		5D2D2BA7D052C7905178B8B8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 4A92262A3384E7A4006D8609 /* Local.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		5657D6B6D02F574392D9762C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dangkhoabach.pagebay.tests;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PageBay.app/Contents/MacOS/PageBay";
+			};
+			name = Debug;
+		};
+		C07EC8DF3A18DF1A60A06255 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = PageBayApp/PageBayApp.entitlements;
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				INFOPLIST_FILE = PageBayApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.dangkhoabach.pagebay;
+				PRODUCT_NAME = PageBay;
+			};
+			name = Release;
+		};
+		CC22E4BFB023A9D444D21135 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = PageBayApp/PageBayApp.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = PageBayApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.dangkhoabach.pagebay;
+				PRODUCT_NAME = PageBay;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		66286324BA560988F044ED05 /* Build configuration list for PBXProject "PageBay" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7DE8ABDFB719F428337522E2 /* Debug */,
+				5D2D2BA7D052C7905178B8B8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A0019AE00D7C130FC04E0586 /* Build configuration list for PBXNativeTarget "PageBayApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CC22E4BFB023A9D444D21135 /* Debug */,
+				C07EC8DF3A18DF1A60A06255 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7BF8BE69CAD55D4B65781B3E /* Build configuration list for PBXNativeTarget "PageBayAppTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5657D6B6D02F574392D9762C /* Debug */,
+				601ACBEF3FEA2E71DBE460D6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		C8630B356A8A3E55E1C0155D /* XCLocalSwiftPackageReference "PageBayCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = PageBayCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		AB325C7D0658E8B041B67E1C /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.11.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		913B8B88F4CB0EEEC34655C8 /* pdfwork */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = pdfwork;
+		};
+		6CC965F6DDC7033F49CB9CFA /* PageBayCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PageBayCore;
+		};
+		411C095B4FAAEC5D8D942CDA /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AB325C7D0658E8B041B67E1C /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = B8A6C0A6397983D0AAD7FB39 /* Project object */;
+}
