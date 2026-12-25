@@ -98,11 +98,15 @@ enum TextLayer {
         for (lines, size) in zip(pages, sizes) {
             var box = CGRect(origin: .zero, size: size)
             context.beginPage(mediaBox: &box)
-            context.setTextDrawingMode(.invisible)
-            for line in lines { draw(line, in: context, size: size) }
+            draw(lines, in: context, size: size)
             context.endPage()
         }
         context.closePDF()
+    }
+
+    static func draw(_ lines: [TextLine], in context: CGContext, size: CGSize) {
+        context.setTextDrawingMode(.invisible)
+        for line in lines { draw(line, in: context, size: size) }
     }
 
     private static func draw(_ line: TextLine, in context: CGContext, size: CGSize) {
@@ -157,26 +161,38 @@ extension Workspace {
 
         let read = wanted.filter { !found[$0].isEmpty }, result = RecognitionResult(recognised: read.count, alreadyText: count - wanted.count, empty: wanted.count - read.count)
         guard !read.isEmpty else { return result }
-        guard let document = CGPDFDocument(file.url as CFURL) else { throw Failure(.damaged) }
-        let places = try read.map { index in
-            guard let page = document.page(at: index + 1) else { throw Failure(.damaged) }
-            let size = Recogniser.uprightSize(of: page)
-            // From the upright page the text was read on back to the page's own
-            // measures, which a turned or cropped page has different.
-            return (page: index, transform: page.getDrawingTransform(.cropBox, rect: CGRect(origin: .zero, size: size), rotate: 0, preserveAspectRatio: true).inverted(), size: size)
-        }
-        let layer = url("text-layer.pdf")
-        defer { try? FileManager.default.removeItem(at: layer) }
+        let places = try places(for: read, in: file), layer = url("text-layer.pdf")
         try TextLayer.write(read.map { found[$0].map(\.line) }, sizes: places.map(\.size), to: layer)
-        let objects = try PDFObjects(of: file.url, with: qpdf, in: folder)
-        let words = try PDFObjects(of: layer, with: qpdf, in: folder, streams: "layer")
-        try objects.write(objects.laying(words, over: places, in: folder), to: output, with: qpdf, in: folder)
-        try check(output, pages: count)
+        try lay(layer, over: places, of: file, to: output)
 
         if let first = read.first, CGPDFDocument(output as CFURL)?.isEncrypted == false,
            PDFDocument(url: output)?.page(at: first)?.string?.isEmpty ?? true { throw Failure(.toolFailed, "the text layer is missing") }
         if let protection = file.protection { try protect(output, like: protection) }
         return result
+    }
+}
+
+extension Workspace {
+    typealias Place = (page: Int, transform: CGAffineTransform, size: CGSize)
+
+    /// From the upright page, as it is seen, back to the page's own measures,
+    /// which a turned or cropped page has different.
+    func places(for pages: [Int], in file: OpenedPDF) throws -> [Place] {
+        guard let document = CGPDFDocument(file.url as CFURL) else { throw Failure(.damaged) }
+        return try pages.map { index in
+            guard let page = document.page(at: index + 1) else { throw Failure(.damaged) }
+            let size = Recogniser.uprightSize(of: page)
+            return (index, page.getDrawingTransform(.cropBox, rect: CGRect(origin: .zero, size: size), rotate: 0, preserveAspectRatio: true).inverted(), size)
+        }
+    }
+
+    /// Puts a PDF made here over a file, a page of it on each of the places.
+    func lay(_ layer: URL, over places: [Place], of file: OpenedPDF, to output: URL) throws {
+        defer { try? FileManager.default.removeItem(at: layer) }
+        let objects = try PDFObjects(of: file.url, with: qpdf, in: folder)
+        let drawn = try PDFObjects(of: layer, with: qpdf, in: folder, streams: "layer")
+        try objects.write(objects.laying(drawn, over: places, in: folder), to: output, with: qpdf, in: folder)
+        try check(output, pages: file.pageCount)
     }
 }
 

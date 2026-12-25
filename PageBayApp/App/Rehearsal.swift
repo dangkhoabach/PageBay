@@ -15,8 +15,7 @@ enum Rehearsal {
     static func start() {
         if value("out") != nil { Navigation.shared.takesPicturesOut = true }
         if let page = value("page").flatMap(AppPage.init) { Navigation.shared.page = page }
-        guard let files = value("files") else { return }
-        Navigation.shared.receive(files.split(separator: ":").map { URL(fileURLWithPath: String($0)) })
+        value("files").map { Navigation.shared.receive($0.split(separator: ":").map { URL(fileURLWithPath: String($0)) }) }
         guard let steps = value("do") else { return }
         Task {
             for step in steps.split(separator: ",") { await perform(step.split(separator: " ").map(String.init)) }
@@ -26,7 +25,7 @@ enum Rehearsal {
     private static func perform(_ words: [String]) async {
         let navigation = Navigation.shared, shelf = FileShelf.shared
         let table = navigation.page == .pictures ? PageTable.pictures : .shared
-        while table.isOpening || shelf.entries.contains(where: { if case .reading = $0.state { true } else { false } }) || WorkQueue.shared.items.isEmpty && table.pages.isEmpty && shelf.entries.isEmpty {
+        while value("files") != nil, table.isOpening || shelf.entries.contains(where: { if case .reading = $0.state { true } else { false } }) || WorkQueue.shared.items.isEmpty && table.pages.isEmpty && shelf.entries.isEmpty {
             try? await Task.sleep(for: .milliseconds(50))
         }
         func work(_ kind: WorkQueue.Kind, _ steps: [Job.Action]) {
@@ -44,6 +43,23 @@ enum Rehearsal {
         case "clean": work(.clean, [.clean(information: true, flatten: false)])
         case "wait": try? await Task.sleep(for: .seconds(Double(words[1]) ?? 1))
         case "settle": while !WorkQueue.shared.open.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
+        case "number": SettingsStore.shared.settings.marks.hasNumbers = true
+        case "watermark": (SettingsStore.shared.settings.marks.hasWatermark, SettingsStore.shared.settings.marks.words.text) = (true, words.dropFirst().joined(separator: " "))
+        case "sign": (SettingsStore.shared.settings.marks.hasSignature, SettingsStore.shared.settings.marks.signature.path) = (true, words[1])
+        case "goto": Stage.shared.turn(to: Int(words[1]) ?? 1)
+        case "box":
+            let figures = words.dropFirst(2).compactMap(Double.init), file = Stage.shared.entry!.id, page = Int(words[1])!
+            BlackOut.shared.set((BlackOut.shared.boxes[file]?[page] ?? []) + [CGRect(x: figures[0], y: figures[1], width: figures[2], height: figures[3])], on: page, of: file)
+        case "find":
+            guard let entry = Stage.shared.entry, let found = try? await Engine.quick.run(Job(sources: [entry.source], action: .find(words.dropFirst().joined(separator: " ")))).found else { return }
+            BlackOut.shared.add(found, to: entry.id)
+        case "blacken": WorkQueue.shared.add(BlackOutView.jobs(for: shelf.ready, .shared, SettingsStore.shared.settings))
+        case "stamp": WorkQueue.shared.add(MarksView.jobs(for: shelf.ready, SettingsStore.shared.settings.marks, shown: Stage.shared.entry?.id, page: Stage.shared.page))
+        case "watch": Watcher.shared.add(URL(fileURLWithPath: words[1]))
+        case "text": work(.toText, [SettingsStore.shared.settings.reading, .extractText])
+        case "archive": work(.archive, [.archive])
+        case "close": WindowPresenter.window?.performClose(nil)
+        case "reopen": _ = NSApp.delegate?.applicationShouldHandleReopen?(NSApp, hasVisibleWindows: false)
         case "about": AboutWindow.show()
         default: AppPage(rawValue: words[0]).map { navigation.page = $0 }
         }

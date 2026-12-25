@@ -18,6 +18,13 @@ public struct Job: Codable, Sendable {
         case removePassword
         case setPassword(String)
         case clean(information: Bool, flatten: Bool)
+        case mark([Mark])
+        /// With no languages, the pages that become pictures get no text.
+        case redact([Redaction], languages: [String], fixTones: Bool)
+        /// Where some words stand, as boxes to black out.
+        case find(String)
+        case extractText
+        case archive
     }
 
     public var id: UUID
@@ -65,6 +72,7 @@ public struct Outcome: Codable, Equatable, Sendable {
     public var compression: CompressionResult?
     public var estimates: [SizeEstimate]?
     public var recognition: RecognitionResult?
+    public var found: [Redaction]?
 
     public init() {}
 }

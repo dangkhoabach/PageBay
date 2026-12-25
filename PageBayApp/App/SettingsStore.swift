@@ -20,6 +20,7 @@ final class SettingsStore {
     nonisolated static var isTestHost: Bool { ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil }
 
     @ObservationIgnored private let file: URL
+    var folder: URL { file.deletingLastPathComponent() }
     var settings: Settings {
         didSet { if settings != oldValue { try? settings.save(to: file) } }
     }

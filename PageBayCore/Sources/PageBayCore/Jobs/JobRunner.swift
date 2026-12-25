@@ -127,6 +127,27 @@ public final class JobRunner {
         case .clean(let information, let flatten):
             try workspace.clean(workspace.open(first, as: "source"), information: information, flatten: flatten, to: output)
             outcome.files = [output.path]
+
+        case .mark(let marks):
+            try workspace.mark(workspace.open(first, as: "source"), with: marks, to: output, progress: progress)
+            outcome.files = [output.path]
+
+        case .redact(let redactions, let languages, let fixTones):
+            if !languages.isEmpty { lastRecognition = Date() }
+            try workspace.redact(workspace.open(first, as: "source"), redactions, languages: languages,
+                                 fixer: fixTones && languages.contains { $0.hasPrefix("vi") } ? fixer : nil, to: output, progress: progress)
+            outcome.files = [output.path]
+
+        case .find(let words):
+            outcome.found = try workspace.places(of: words, in: workspace.open(first, as: "source"))
+
+        case .extractText:
+            let text = workspace.url("result.txt")
+            outcome.files = try workspace.writeText(of: workspace.open(first, as: "source"), to: text, progress: progress) ? [text.path] : []
+
+        case .archive:
+            try workspace.archive(workspace.open(first, as: "source"), to: output, progress: progress)
+            outcome.files = [output.path]
         }
         return outcome
     }

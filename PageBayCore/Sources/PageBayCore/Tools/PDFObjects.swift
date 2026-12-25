@@ -97,6 +97,67 @@ struct PDFObjects {
         return changes
     }
 
+    private var catalog: [String: Any] { dictionary(trailer["/Root"]) ?? [:] }
+
+    /// Parts of the pages can be switched on and off.
+    var hasLayers: Bool { catalog["/OCProperties"] != nil }
+
+    /// Every page with only what is needed to draw it, and its links.
+    var barePages: [String: Change] {
+        let kept: Set = ["/Type", "/Parent", "/MediaBox", "/CropBox", "/Rotate", "/UserUnit", "/Resources", "/Contents", "/Group"]
+        return Dictionary(uniqueKeysWithValues: pages.map { reference in
+            let own = dictionary(reference) ?? [:]
+            var page = own.filter { kept.contains($0.key) }
+            let links = (value(own["/Annots"]) as? [Any] ?? []).compactMap(dictionary).filter { $0["/Subtype"] as? String == "/Link" }
+                .map { $0.filter { ["/Type", "/Subtype", "/Rect", "/Border", "/H", "/A", "/Dest"].contains($0.key) } }
+            if !links.isEmpty { page["/Annots"] = links }
+            return (reference, .value(page))
+        })
+    }
+
+    /// Pages drawn with something PDF/A does not take the way macOS writes it:
+    /// a font without its letters, or a mix of inks nobody described.
+    var pagesNotToKeep: Set<Int> {
+        let refused = Set(objects.keys.filter { key in
+            let item = (objects[key] as? [String: Any])?["value"]
+            if let mix = item as? [Any] { return mix.first as? String == "/DeviceN" }
+            guard let font = item as? [String: Any], font["/Type"] as? String == "/Font", let kind = font["/Subtype"] as? String, !["/Type0", "/Type3"].contains(kind) else { return false }
+            return dictionary(font["/FontDescriptor"])?.keys.contains { $0.hasPrefix("/FontFile") } != true
+        })
+        guard !refused.isEmpty else { return [] }
+        return Set(pages.indices.filter { index in
+            var seen: Set<String> = [], open: [Any] = [resources(ofPage: pages[index])]
+            while let item = open.popLast() {
+                switch item {
+                case let text as String:
+                    guard text.hasSuffix(" R"), seen.insert(text).inserted else { continue }
+                    if refused.contains("obj:" + text) { return true }
+                    if let value = value(text), !(value is String) { open.append(value) }
+                case let items as [Any]: open += items
+                case let items as [String: Any]: open += items.filter { $0.key != "/Parent" }.values
+                default: break
+                }
+            }
+            return false
+        })
+    }
+
+    /// What PDF/A wants said and macOS leaves out: that the letters of a font
+    /// are numbered as in its file, and that links are there in print too.
+    var archiveCorrections: [String: Change] {
+        var changes: [String: Change] = [:]
+        for (key, object) in objects where key.hasPrefix("obj:") {
+            guard var item = (object as? [String: Any])?["value"] as? [String: Any] else { continue }
+            switch item["/Subtype"] as? String {
+            case "/CIDFontType2" where item["/CIDToGIDMap"] == nil: item["/CIDToGIDMap"] = "/Identity"
+            case "/Link" where item["/F"] == nil: item["/F"] = 4
+            default: continue
+            }
+            changes[String(key.dropFirst(4))] = .value(item)
+        }
+        return changes
+    }
+
     enum Change {
         case value(Any)
         case stream(_ dictionary: [String: Any], data: URL)

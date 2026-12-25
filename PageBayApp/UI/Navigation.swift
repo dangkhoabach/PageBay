@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The pages of the window.
 enum AppPage: String, CaseIterable, Identifiable {
-    case pages, compress, text, pictures, protect, queue, settings
+    case pages, compress, text, pictures, marks, blackOut, protect, queue, watched, settings
 
     var id: Self { self }
 
@@ -14,6 +14,9 @@ enum AppPage: String, CaseIterable, Identifiable {
         case .compress: "Compress"
         case .text: "Text"
         case .pictures: "Pictures"
+        case .marks: "Numbers and marks"
+        case .blackOut: "Black out"
+        case .watched: "Watched folders"
         case .protect: "Protect and clean"
         case .queue: "Queue"
         case .settings: "Settings"
@@ -26,13 +29,16 @@ enum AppPage: String, CaseIterable, Identifiable {
         case .compress: "arrow.down.right.and.arrow.up.left"
         case .text: "text.viewfinder"
         case .pictures: "photo.on.rectangle"
+        case .marks: "seal"
+        case .blackOut: "eye.slash"
+        case .watched: "folder.badge.gearshape"
         case .protect: "lock"
         case .queue: "list.bullet"
         case .settings: "gearshape"
         }
     }
 
-    static let documents: [AppPage] = [.pages, .compress, .text, .pictures, .protect]
+    static let documents: [AppPage] = [.pages, .compress, .text, .pictures, .marks, .blackOut, .protect]
 }
 
 @MainActor
@@ -49,10 +55,10 @@ final class Navigation {
     /// Files opened, dropped or sent from Finder go where they are of use.
     func receive(_ urls: [URL]) {
         switch page {
-        case .pages, .queue, .settings:
+        case .pages, .queue, .watched, .settings:
             page = .pages
             Task { await PageTable.shared.add(urls) }
-        case .compress, .text, .protect:
+        case .compress, .text, .marks, .blackOut, .protect:
             let rest = FileShelf.shared.add(urls)
             // Only pictures: they can become a PDF first.
             if rest.count == urls.count, rest.contains(where: { !FileShelf.files(in: $0) { JobRunner.isPicture($0.path) }.isEmpty }) {

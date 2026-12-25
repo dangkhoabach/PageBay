@@ -62,7 +62,7 @@ struct DocumentCard<Trailing: View, Content: View>: View {
                     Label { Text(failure.code.message) } icon: { Image(systemName: "exclamationmark.octagon") }
                         .font(.system(size: 12.5)).foregroundStyle(Theme.danger)
                 }
-                if let item = WorkQueue.shared.latest(kinds, on: entry.url), item.isOpen == false || kinds.isDisjoint(with: [.read]) {
+                if let item = WorkQueue.shared.latest(kinds, on: entry.url), !item.isOpen || item.kind != .read {
                     WorkLine(item: item)
                 }
             }
@@ -140,6 +140,8 @@ extension View {
 struct EmptyPage: View {
     let title: LocalizedStringKey
     let words: LocalizedStringKey
+    var button: LocalizedStringKey = "Choose Files…"
+    var action: @MainActor () -> Void = { Panels.addFiles() }
 
     var body: some View {
         VStack(spacing: 24) {
@@ -155,7 +157,7 @@ struct EmptyPage: View {
                 Text(words).font(.system(size: 13.5)).foregroundStyle(Theme.secondaryText).frame(maxWidth: 460)
             }
             .multilineTextAlignment(.center)
-            MainButton("Choose Files…", systemImage: "plus") { Panels.addFiles() }.controlSize(.large)
+            MainButton(button, systemImage: "plus", action: action).controlSize(.large)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

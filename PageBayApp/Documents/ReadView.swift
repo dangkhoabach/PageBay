@@ -24,6 +24,15 @@ struct ReadView: View {
                             Spacer(minLength: 0)
                             LanguageMenu()
                         }
+                        if !shelf.ready.isEmpty {
+                            HStack(spacing: 12) {
+                                Text("Only the words, for another program? Pages that are still pictures are read first.")
+                                    .font(.system(size: 12.5)).foregroundStyle(Theme.secondaryText).frame(maxWidth: .infinity, alignment: .leading)
+                                Button("Save as Text", systemImage: "doc.plaintext", action: saveText).sideButton()
+                                    .disabled(queue.open.contains { $0.kind == .toText })
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 11).card()
+                        }
                         ForEach(shelf.entries) { entry in card(entry) }
                         if !shelf.ready.isEmpty { TextStripLegend() }
                         Text("Names and numbers can come out wrong. Check them before you quote from a scan.").font(.system(size: 12.5)).foregroundStyle(Theme.secondaryText)
@@ -58,6 +67,10 @@ struct ReadView: View {
         queue.add(wanted.map { .init(kind: .read, title: $0.name, sources: [$0.source], steps: [store.settings.reading]) })
     }
 
+    private func saveText() {
+        queue.add(shelf.ready.map { .init(kind: .toText, title: $0.name, sources: [$0.source], steps: [store.settings.reading, .extractText]) })
+    }
+
     /// What was read before the file was put here again, or in other
     /// languages than are chosen now, may be read once more.
     private func lastReading(_ entry: FileShelf.Entry) -> WorkQueue.Item? {
@@ -87,7 +100,7 @@ struct ReadView: View {
 
     private func card(_ entry: FileShelf.Entry) -> some View {
         let item = lastReading(entry)
-        return DocumentCard(entry: entry, kinds: [.read]) { facts in
+        return DocumentCard(entry: entry, kinds: [.read, .toText]) { facts in
             let pictures = facts.pages.count { !$0.hasText }
             if pictures == 0 {
                 Badge(text: "Has text already", systemImage: "checkmark", color: Theme.good)

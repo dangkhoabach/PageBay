@@ -51,8 +51,8 @@ struct PageBayApp: App {
                 Button(title("Split…")) { navigation.isSplitting = true }.disabled(navigation.page != .pages || table.pages.count < 2)
             }
             CommandGroup(replacing: .undoRedo) {
-                Button(title("Undo")) { undo(true) }.keyboardShortcut("z").disabled(!(arranged?.canUndo ?? true))
-                Button(title("Redo")) { undo(false) }.keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!(arranged?.canRedo ?? true))
+                Button(title("Undo")) { undo(true) }.keyboardShortcut("z").disabled(!(steps?.canUndo ?? true))
+                Button(title("Redo")) { undo(false) }.keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!(steps?.canRedo ?? true))
             }
             CommandMenu(title("Page")) {
                 Button(title("Turn Right")) { turn(90) }.keyboardShortcut("r").disabled(hasNoChoice)
@@ -82,6 +82,8 @@ struct PageBayApp: App {
         }
     }
 
+    private var steps: (any Steps)? { navigation.page == .blackOut ? BlackOut.shared : arranged }
+
     private var hasNoChoice: Bool { arranged?.selection.isEmpty ?? true }
 
     private func turn(_ angle: Int) { arranged.map { $0.turn($0.selection, by: angle) } }
@@ -92,7 +94,7 @@ struct PageBayApp: App {
         if let field = NSApp.keyWindow?.firstResponder as? NSText {
             isBack ? field.undoManager?.undo() : field.undoManager?.redo()
         } else {
-            isBack ? arranged?.undo() : arranged?.redo()
+            isBack ? steps?.undo() : steps?.redo()
         }
     }
 

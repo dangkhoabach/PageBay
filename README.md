@@ -4,8 +4,9 @@
 
 A native macOS app (Swift, SwiftUI and AppKit) for the everyday work with PDF files: put pages
 together and take them apart, make files small enough to send, make scans searchable, turn
-pictures into PDFs and back, set passwords and take out personal details. Everything happens on
-your Mac, and your originals stay as they are.
+pictures into PDFs and back, number and sign pages, black out what others should not read, set
+passwords and take out personal details. Everything happens on your Mac, and your originals stay as
+they are.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/pages-dark.webp"><img src="docs/screenshots/pages-light.webp" alt="Pages: eighteen pages from three files laid out as sheets of paper, three of them chosen"></picture>
 
@@ -22,15 +23,29 @@ your Mac, and your originals stay as they are.
 - **Text.** Makes a scan searchable, so its words can be found, selected and copied, with the
   text recognition of macOS. The page keeps looking the same, and pages that have text already
   are left alone. macOS often mistakes one Vietnamese tone mark for another; PageBay compares
-  doubtful words with a list of word pairs and corrects the tone.
+  doubtful words with a list of word pairs and corrects the tone. The words alone can be saved as a
+  `.txt` file.
 - **Pictures.** Pictures to PDF, on A4 or at their own size, turned upright and searchable if you
   like; every page of a TIFF counts. PDF to JPEG or PNG, at the resolution you choose. The place
   and the camera of a photo do not go into the PDF.
+- **Numbers and marks.** Page numbers, a watermark made of words or a picture, and your signature
+  from a photo, with its paper left out. You see them on the page before anything is written, and
+  drag the signature into place.
+- **Black out.** Draw boxes over names, numbers and faces, or mark every place of a word. What is
+  under a box is taken out of the new file, not painted over: the page becomes a picture with the
+  black in it, and its words are read anew from that picture. The outline, attachments, form
+  entries and hidden details stay behind too.
 - **Protect and clean.** Set a password (AES-256), or remove one you know. Take out the author,
   the program, the dates and hidden descriptions, those inside pages and pictures too. Make
-  notes, stamps and filled-in boxes part of the page.
+  notes, stamps and filled-in boxes part of the page. Convert to PDF/A (2b), the kind that archives
+  ask for; a page that would not look the same is kept as a picture with its text.
 - **Queue.** Many files at once, with the time left. One that fails doesn't stop the others, and
   says why.
+- **Watched folders.** PDFs that arrive in a folder, from a scanner for example, are made
+  searchable, smaller or into PDF/A by themselves. Results go to a folder inside it. PageBay watches
+  while it is open, and can open at login.
+- **Shortcuts.** Ten actions, to put into shortcuts of your own: compress, make searchable, get the
+  text, put together, split, number, watermark, PDF/A, set and remove a password.
 - **From Finder.** Open With, the Dock icon, and three entries in the Services menu of chosen
   files: *Put Together with PageBay*, *Make Smaller with PageBay* and *Make Searchable with
   PageBay*.
@@ -88,12 +103,18 @@ Download the latest version from
   write only to the folder of its job and to its cache. That folder is deleted when the work is
   done. The small pictures of the pages are drawn by macOS, in the app itself.
 - Passwords are kept in memory only, and never appear in the list of running programs or in a log.
+  One you write into a shortcut is kept there by Shortcuts.
+- Of a watched folder, PageBay keeps the names of the files it has seen, so that none is done twice.
 
 ## Limitations
 
-- PageBay does not edit the text of a page, fill in forms or sign documents. It says when a file is
-  digitally signed: any change breaks the signature, so the new file loses it and the original
-  keeps it.
+- PageBay does not edit the text of a page or fill in forms. The signature it puts on a page is a
+  picture, not a digital signature. It says when a file is digitally signed: any change breaks that
+  signature, so the new file loses it and the original keeps it.
+- Look through a blacked-out file before you send it. Finding a word needs a page with text, and
+  the length of a box can still hint at what was under it.
+- PDF/A files are checked against their originals page by page, but not by a validator. A few files
+  with rare fonts or JPEG 2000 pictures did not pass one (veraPDF) in tests.
 - Recognised text can be wrong, names and numbers above all. Check them before you quote from a
   scan. Handwriting is not what it is made for.
 - A password may use letters without accents, digits and signs only: Preview does not accept others,

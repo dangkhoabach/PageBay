@@ -17,10 +17,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.servicesProvider = finder
         AppUpdater.start()
         WorkQueue.shared.onReplaced = { FileShelf.shared.reread($0) }
-        WorkQueue.shared.onEmpty = { _ in
+        WorkQueue.shared.onEmpty = { finished in
             // The Dock icon jumps once when the user is elsewhere.
-            if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+            if !NSApp.isActive, finished.contains(where: { !$0.isByItself }) { NSApp.requestUserAttention(.informationalRequest) }
         }
+        Watcher.shared.start()
+        if Watcher.shared.isOn, LoginItemManager.wasOpenedAtLogin() { NSApp.hide(nil) }
         #if DEBUG
         Rehearsal.start()
         #endif
@@ -32,8 +34,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Navigation.shared.receive(urls.filter(\.isFileURL))
     }
 
-    /// A tool that is opened when needed does not stay behind its window.
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// A tool that is opened when needed does not stay behind its window,
+    /// unless it was asked to watch a folder or is working for a shortcut.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !Watcher.shared.isOn && !ShortcutWork.isRunning }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         WindowPresenter.show()

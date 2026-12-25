@@ -33,6 +33,9 @@ struct WindowSetup: NSViewRepresentable {
             #if DEBUG
             // Kept out of Stage Manager, which would make it a thumbnail.
             if Rehearsal.value("settings") != nil { window.collectionBehavior = [.stationary, .canJoinAllSpaces] }
+            if let size = Rehearsal.value("size")?.split(separator: "x").compactMap({ Double($0) }), size.count == 2 {
+                DispatchQueue.main.async { window.setContentSize(NSSize(width: size[0], height: size[1])) }
+            }
             #endif
         }
     }

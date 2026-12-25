@@ -9,7 +9,7 @@ struct ProtectView: View {
     /// The password last tried on the locked files was not theirs.
     @State private var isWrong = false
     private let shelf = FileShelf.shared, queue = WorkQueue.shared
-    private static let kinds: Set<WorkQueue.Kind> = [.lock, .unlock, .clean, .flatten]
+    private static let kinds: Set<WorkQueue.Kind> = [.lock, .unlock, .clean, .flatten, .archive]
 
     var body: some View {
         Group {
@@ -27,6 +27,7 @@ struct ProtectView: View {
                             unlock
                             clean
                             flatten
+                            archive
                         }
                     }
                     .padding(.init(top: 8, leading: 22, bottom: 22, trailing: 22))
@@ -49,7 +50,7 @@ struct ProtectView: View {
         } content: { _ in EmptyView() }
     }
 
-    // MARK: - The four jobs
+    // MARK: - The jobs
 
     private var lock: some View {
         let isUsable = Protection.isUsable(password), matches = password == again
@@ -126,6 +127,15 @@ struct ProtectView: View {
                 add(.flatten, .clean(information: false, flatten: true), to: shelf.ready.filter { ($0.inspection?.notes ?? 0) + ($0.inspection?.fields ?? 0) > 0 })
             }
             .sideButton().disabled(notes + fields == 0)
+        }
+    }
+
+    private var archive: some View {
+        ActionCard(symbol: "archivebox", title: "Make it PDF/A", words: "The kind courts, offices and archives ask for: everything needed to show it is inside, so it still opens the same in many years.") {
+            Text("PDF/A cannot have a password, and notes become part of the page.").font(.system(size: 12.5)).foregroundStyle(Theme.muted)
+        } button: {
+            Button(shelf.ready.count > 1 ? "Convert \(shelf.ready.count) Files" : "Convert to PDF/A") { add(.archive, .archive, to: shelf.ready) }
+                .sideButton().disabled(shelf.ready.isEmpty)
         }
     }
 

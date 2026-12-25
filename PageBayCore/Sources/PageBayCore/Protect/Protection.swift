@@ -26,6 +26,13 @@ extension Workspace {
         try check(output, pages: file.pageCount)
     }
 
+    /// With notes, stamps and form boxes drawn into the pages. Links stay.
+    func flattened(_ file: OpenedPDF) throws -> URL {
+        let flat = url("flat.pdf")
+        try qpdf.run([file.url.path, "--generate-appearances", "--flatten-annotations=all", flat.path], in: folder)
+        return flat
+    }
+
     func clean(_ file: OpenedPDF, information: Bool, flatten: Bool, to output: URL) throws {
         let objects = try PDFObjects(of: file.url, with: qpdf, in: folder)
         try objects.write(information ? objects.withoutDetails : [:], to: output, with: qpdf, in: folder,

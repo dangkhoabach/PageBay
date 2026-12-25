@@ -9,7 +9,7 @@ final class WorkQueue {
     static let shared = WorkQueue()
 
     enum Kind: String, CaseIterable {
-        case join, split, compress, read, fromPictures, toPictures, lock, unlock, clean, flatten
+        case join, split, compress, read, toText, fromPictures, toPictures, mark, redact, lock, unlock, clean, flatten, archive
 
         /// Only these make a better version of the same document, which may
         /// take the original's place when the user has said so.
@@ -23,6 +23,8 @@ final class WorkQueue {
         case file(URL)
         /// Several files, in a folder the user picked.
         case folder(URL)
+        /// Under the original's own name, in a folder that is made for it.
+        case results(URL)
     }
 
     enum State {
@@ -55,6 +57,8 @@ final class WorkQueue {
         /// Of the result, for the list, where it is known beforehand.
         var pageCount = 0
         var state = State.waiting
+        /// Nobody is waiting for it: it came from a watched folder.
+        var isByItself = false
         /// When it came to its turn.
         var started: Date?
 
@@ -187,6 +191,12 @@ final class WorkQueue {
         case .folder(let folder):
             return try move(files, base: base, parts: item.partNames, to: folder)
 
+        case .results(let folder):
+            guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { throw Failure(.cannotWrite) }
+            let target = Delivery.freeName(for: base, note: nil, ending: ending, in: folder)
+            try Delivery.move(files[0], to: target)
+            return [target]
+
         case .automatic:
             let folder = settings().folder.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? original.deletingLastPathComponent()
             if files.count > 1 {
@@ -196,7 +206,8 @@ final class WorkQueue {
                 return [made]
             }
             if settings().replacesOriginals, item.kind.mayReplaceOriginal { return [try replace(original, with: files[0])] }
-            let target = Delivery.freeName(for: base, note: item.kind.note, ending: ending, in: folder)
+            // Its ending tells a text apart from the document already.
+            let target = Delivery.freeName(for: base, note: item.kind == .toText ? nil : item.kind.note, ending: ending, in: folder)
             try Delivery.move(files[0], to: target)
             return [target]
         }

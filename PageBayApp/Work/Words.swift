@@ -14,6 +14,10 @@ extension WorkQueue.Kind {
         case .unlock: "lock.open"
         case .clean: "person.crop.circle.badge.minus"
         case .flatten: "pin"
+        case .toText: "doc.plaintext"
+        case .mark: "seal"
+        case .redact: "eye.slash"
+        case .archive: "archivebox"
         }
     }
 
@@ -29,6 +33,10 @@ extension WorkQueue.Kind {
         case .unlock: "Remove a password"
         case .clean: "Remove the details"
         case .flatten: "Fix notes in place"
+        case .toText: "Text to a file"
+        case .mark: "Numbers and marks"
+        case .redact: "Black out"
+        case .archive: "PDF/A"
         }
     }
 
@@ -46,13 +54,19 @@ extension WorkQueue.Kind {
         case .unlock: String(localized: "unlocked", bundle: bundle, comment: "File name: Contract (unlocked).pdf")
         case .clean: String(localized: "clean", bundle: bundle, comment: "File name: Contract (clean).pdf")
         case .flatten: String(localized: "fixed", bundle: bundle, comment: "File name: Contract (fixed).pdf")
+        case .toText: String(localized: "text", bundle: bundle, comment: "File name: Contract (text).txt")
+        case .mark: String(localized: "marked", bundle: bundle, comment: "File name: Contract (marked).pdf")
+        case .redact: String(localized: "blacked out", bundle: bundle, comment: "File name: Contract (blacked out).pdf")
+        case .archive: "PDF-A"
         }
     }
 }
 
 extension Failure.Code {
+    var message: LocalizedStringKey { LocalizedStringKey(words.key) }
+
     /// What happened, and what to do about it.
-    var message: LocalizedStringKey {
+    var words: LocalizedStringResource {
         switch self {
         case .notAPDF: "This is not a PDF, whatever its name says."
         case .unsupported: "There is nothing here this page can use. PageBay takes PDFs and pictures."
@@ -104,6 +118,8 @@ extension WorkQueue.Item {
             return Text("\(sizes.before.asFileSize) → \(sizes.after.asFileSize), \((1 - Double(sizes.after) / Double(max(1, sizes.before))).formatted(.percent.precision(.fractionLength(0)))) lighter")
         case .read:
             guard let pages = result.recognition else { return nil }
+            // Another step may have made one, in a watched folder.
+            if pages.recognised == 0, !result.files.isEmpty { return Text("Every page had text already") }
             if pages.recognised == 0 {
                 return pages.empty == 0 ? Text("Every page had text already, so no new file was made") : Text("No words were found, so no new file was made")
             }
@@ -119,6 +135,10 @@ extension WorkQueue.Item {
         case .unlock: return result.files.isEmpty ? Text("It had no password, so no new file was made") : Text("Opens without a password")
         case .clean: return Text("The details are gone")
         case .flatten: return Text("The notes are part of the pages now")
+        case .toText: return result.files.isEmpty ? Text("No words were found, so no new file was made") : Text("The words of all pages")
+        case .mark: return Text("The marks are on the pages")
+        case .redact: return Text("What was under the boxes is gone")
+        case .archive: return isByItself && result.files.isEmpty ? nil : Text("Ready to be kept for years")
         }
     }
 

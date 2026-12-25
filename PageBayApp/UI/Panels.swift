@@ -16,6 +16,13 @@ enum Panels {
         Navigation.shared.receive(panel.urls)
     }
 
+    static func choosePicture() -> URL? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.prompt = String(localized: "Choose", bundle: AppLocale.bundle)
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
     static func chooseFolder() -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false

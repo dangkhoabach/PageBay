@@ -28,6 +28,10 @@ PageBay opens documents from anywhere and handles passwords. These are in scope:
   file that says it is protected and is not.
 - **Traces:** contents of a document left on disk after the work is done; details that were to be removed still being
   in the result; the place a photo was taken carried into a PDF.
+- **Blacking out:** anything that was under a box still being in the new file, as text, as a picture, or in its outline,
+  attachments, forms or details.
+- **Watched folders:** a file in one that makes PageBay read, move or change anything other than that file and its
+  result.
 - **Updates:** installing an update that is not signed with the release key.
 
 Out of scope:

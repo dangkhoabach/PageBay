@@ -56,6 +56,12 @@ enum ImageEncoder {
                                                      "/Filter": "/DCTDecode", "/ColorSpace": isGrey ? "/DeviceGray" : "/DeviceRGB"])
     }
 
+    /// The picture as a JPEG, in grey when there is no colour in it.
+    static func jpeg(_ image: CGImage, quality: Double) -> CGImage? {
+        guard let encoded = jpeg(image, scale: 1, quality: quality, isGrey: !hasColour(image)), let provider = CGDataProvider(data: encoded.data as CFData) else { return nil }
+        return CGImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }
+
     /// Black and white, one bit a pixel, in fax compression.
     static func blackAndWhite(_ image: CGImage, scale: Double) -> Encoded? {
         guard let small = draw(image, scale: scale, grey: true), let pixels = small.dataProvider?.data as Data? else { return nil }

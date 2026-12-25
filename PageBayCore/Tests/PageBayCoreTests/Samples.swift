@@ -38,6 +38,23 @@ final class Samples {
 
     func runner() -> JobRunner { JobRunner(root: folder.appendingPathComponent("work"), qpdf: Self.qpdf!, toneTable: Self.tones) }
 
+    /// A file written by hand, object by object; the first is the catalog.
+    func raw(_ name: String, _ parts: [String], info: Int? = nil) -> URL {
+        let url = url(name), body = "%PDF-1.7\n" + parts.enumerated().map { "\($0.offset + 1) 0 obj\n\($0.element)\nendobj\n" }.joined()
+            + "trailer\n<</Root 1 0 R\(info.map { "/Info \($0) 0 R" } ?? "")/Size \(parts.count + 1)>>\n%%EOF\n"
+        try! Data(body.utf8).write(to: url)
+        return url
+    }
+
+    static func stream(_ dictionary: String, _ data: String) -> String { "<<\(dictionary)/Length \(data.utf8.count)>>stream\n\(data)\nendstream" }
+
+    /// Everything in a file, unpacked.
+    func plain(_ path: String) throws -> Data {
+        let plain = url("plain-\(UUID().uuidString).pdf")
+        try QPDF(program: Self.qpdf!).run([path, "--qdf", "--object-streams=disable", plain.path], in: folder)
+        return try Data(contentsOf: plain)
+    }
+
     /// Pages with real text; page n starts with "<title> page n".
     func text(_ name: String, pages: Int, title: String = "Alpha") -> URL {
         let url = url(name)
@@ -88,7 +105,7 @@ final class Samples {
         return url
     }
 
-    private static func picture(resolution: Double, colour: Bool, title: String) -> CGImage {
+    static func picture(resolution: Double, colour: Bool, title: String) -> CGImage {
         let width = Int(595 * resolution / 72), height = Int(842 * resolution / 72)
         let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                 bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
@@ -147,4 +164,43 @@ func difference(_ first: URL, _ second: URL, page: Int = 1) -> Int {
         return bytes
     }
     return zip(pixels(first), pixels(second)).map { abs(Int($0) - Int($1)) }.max() ?? 255
+}
+
+/// An upright page as pixels, `scale` for each point, looked up from the
+/// lower left in shares of the page.
+struct Drawn {
+    private let bytes: [UInt8], width: Int, height: Int
+
+    init(_ path: String, _ page: Int = 1, password: String? = nil, scale: Double = 2) {
+        let document = PDFDocument(url: URL(fileURLWithPath: path))!
+        if let password { document.unlock(withPassword: password) }
+        let page = document.page(at: page - 1)!, box = page.bounds(for: .cropBox), size = page.rotation % 180 == 0 ? box.size : CGSize(width: box.height, height: box.width)
+        let (width, height) = (Int(size.width * scale), Int(size.height * scale))
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        pixels.withUnsafeMutableBytes {
+            let context = CGContext(data: $0.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            context.scaleBy(x: scale, y: scale)
+            page.draw(with: .cropBox, to: context)
+        }
+        (bytes, self.width, self.height) = (pixels, width, height)
+        withExtendedLifetime(document) {}
+    }
+
+    func color(_ x: Double, _ y: Double) -> [Int] {
+        let index = (min(height - 1, Int((1 - y) * Double(height))) * width + min(width - 1, Int(x * Double(width)))) * 4
+        return bytes[index..<index + 3].map(Int.init)
+    }
+
+    /// Share of the pixels in a part of the page that are not white.
+    func ink(_ part: CGRect) -> Double {
+        var count = 0, all = 0
+        for y in Int((1 - part.maxY) * Double(height))..<Int((1 - part.minY) * Double(height)) {
+            for x in Int(part.minX * Double(width))..<Int(part.maxX * Double(width)) {
+                all += 1
+                if bytes[(y * width + x) * 4..<(y * width + x) * 4 + 3].contains(where: { $0 < 215 }) { count += 1 }
+            }
+        }
+        return Double(count) / Double(max(1, all))
+    }
 }

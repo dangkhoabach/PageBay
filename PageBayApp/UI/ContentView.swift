@@ -13,7 +13,7 @@ struct ContentView: View {
         NavigationSplitView {
             List(selection: Binding(get: { navigation.page }, set: { if let page = $0 { navigation.page = page } })) {
                 Section { ForEach(AppPage.documents, content: row) } header: { Text("Documents").foregroundStyle(Theme.muted) }
-                Section { row(.queue) } header: { Text("Work").foregroundStyle(Theme.muted) }
+                Section { ForEach([AppPage.queue, .watched], content: row) } header: { Text("Work").foregroundStyle(Theme.muted) }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 SidebarSettingsRow(isSelected: navigation.page == .settings) { navigation.page = .settings }
@@ -29,8 +29,11 @@ struct ContentView: View {
                 case .compress: CompressView()
                 case .text: ReadView()
                 case .pictures: PicturesView()
+                case .marks: MarksView()
+                case .blackOut: BlackOutView()
                 case .protect: ProtectView()
                 case .queue: QueueView()
+                case .watched: WatchedView()
                 case .settings: SettingsView()
                 }
             }
@@ -90,8 +93,10 @@ private struct PageSubtitle: View {
             if !table.pages.isEmpty { Text("\(table.pages.count) pages") + Text(verbatim: " ") + Text("from \(table.files.count) files") }
         case .pictures where !Navigation.shared.takesPicturesOut:
             if !PageTable.pictures.pages.isEmpty { Text("\(PageTable.pictures.pages.count) pictures") }
-        case .compress, .text, .protect, .pictures:
+        case .compress, .text, .marks, .blackOut, .protect, .pictures:
             if !FileShelf.shared.entries.isEmpty { Text("\(FileShelf.shared.entries.count) files") }
+        case .watched:
+            if !Watcher.shared.folders.isEmpty { Text("\(Watcher.shared.folders.count) folders") }
         case .queue, .settings: EmptyView()
         }
     }
