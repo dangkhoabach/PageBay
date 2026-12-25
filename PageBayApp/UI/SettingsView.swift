@@ -25,7 +25,7 @@ struct SettingsView: View {
             }
 
             Section("Results") {
-                Picker("Put new files", selection: Binding(get: { store.settings.folder != nil }, set: chooseFolder)) {
+                Picker("Put new files", selection: Binding(get: { store.settings.folder != nil }, set: { chooseFolder($0) })) {
                     Text("Next to the original").tag(false)
                     Text(store.settings.folder.map { "In “\(FileManager.default.displayName(atPath: $0))”" } ?? "In a folder…").tag(true)
                 }
