@@ -21,39 +21,44 @@ struct PageBayApp: App {
         // The menu is outside the window's `\.locale`: its titles come from
         // the table of the app's own language.
         .commands {
-            CommandGroup(replacing: .appInfo) {
-                Button(title("About PageBay")) { AboutWindow.show() }
-            }
-            if AppUpdater.isAvailable {
-                CommandGroup(after: .appInfo) {
-                    Button(title("Check for Updates…")) { AppUpdater.checkForUpdates() }
+            // In groups: SwiftUI of Xcode 26 takes ten at most side by side.
+            Group {
+                CommandGroup(replacing: .appInfo) {
+                    Button(title("About PageBay")) { AboutWindow.show() }
                 }
-            }
-            // A page of the window, not a separate scene. A turn later:
-            // changing the page while the menu is still open left the sidebar
-            // without its clicks in a sibling app.
-            CommandGroup(replacing: .appSettings) {
-                Button(title("Settings…")) {
-                    DispatchQueue.main.async {
-                        WindowPresenter.show()
-                        navigation.page = .settings
+                if AppUpdater.isAvailable {
+                    CommandGroup(after: .appInfo) {
+                        Button(title("Check for Updates…")) { AppUpdater.checkForUpdates() }
                     }
                 }
-                .keyboardShortcut(",")
+                // A page of the window, not a separate scene. A turn later:
+                // changing the page while the menu is still open left the sidebar
+                // without its clicks in a sibling app.
+                CommandGroup(replacing: .appSettings) {
+                    Button(title("Settings…")) {
+                        DispatchQueue.main.async {
+                            WindowPresenter.show()
+                            navigation.page = .settings
+                        }
+                    }
+                    .keyboardShortcut(",")
+                }
             }
-            CommandGroup(replacing: .newItem) {
-                Button(title("Add Files…")) { Panels.addFiles() }.keyboardShortcut("o")
-            }
-            // "From iPhone or iPad", with the names macOS gives them.
-            ImportFromDevicesCommands()
-            CommandGroup(replacing: .saveItem) {
-                Button(title("Save as One PDF…")) { Panels.save(table.pages) }
-                    .keyboardShortcut("s")
-                    .disabled(navigation.page != .pages || table.pages.isEmpty)
-                Button(title("Split…")) { navigation.isSplitting = true }.disabled(navigation.page != .pages || table.pages.count < 2)
-            }
-            CommandGroup(replacing: .printItem) {
-                Button(title("Print…")) { ReaderCommands.print() }.keyboardShortcut("p").disabled(!isReading)
+            Group {
+                CommandGroup(replacing: .newItem) {
+                    Button(title("Add Files…")) { Panels.addFiles() }.keyboardShortcut("o")
+                }
+                // "From iPhone or iPad", with the names macOS gives them.
+                ImportFromDevicesCommands()
+                CommandGroup(replacing: .saveItem) {
+                    Button(title("Save as One PDF…")) { Panels.save(table.pages) }
+                        .keyboardShortcut("s")
+                        .disabled(navigation.page != .pages || table.pages.isEmpty)
+                    Button(title("Split…")) { navigation.isSplitting = true }.disabled(navigation.page != .pages || table.pages.count < 2)
+                }
+                CommandGroup(replacing: .printItem) {
+                    Button(title("Print…")) { ReaderCommands.print() }.keyboardShortcut("p").disabled(!isReading)
+                }
             }
             CommandGroup(after: .textEditing) {
                 Button(title("Find…")) { if navigation.page == .edit { EditView.wantsToFind.send() } else { ReaderCommands.find() } }.keyboardShortcut("f").disabled(!isReading && navigation.page != .edit)

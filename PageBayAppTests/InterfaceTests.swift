@@ -9,6 +9,26 @@ import Testing
 @Suite struct InterfaceTests {
     let folder = Folder()
 
+    /// Every command is in the menu bar once, with its shortcut.
+    @Test func theMenuBarHoldsEveryCommand() async throws {
+        let wanted = ["⌘,", "⌘o", "⌘s", "⌘p", "⌘f", "⌘g", "⌘⇧g", "⌘⌃h", "⌘⌃u", "⌘⌃s", "⌘⌃n", "⌘⌃t", "⌘⌃l", "⌘z", "⌘⇧z", "⌘r", "⌘l", "⌘d", "⌘k", "⌘[", "⌘]", "⌘⌥a", "⌘⇧p", "⌘+", "⌘-"]
+        func shortcuts(_ menu: NSMenu) -> [String] {
+            menu.items.flatMap { item -> [String] in
+                if let below = item.submenu { return shortcuts(below) }
+                guard !item.keyEquivalent.isEmpty else { return [] }
+                let keys = item.keyEquivalentModifierMask, isCapital = item.keyEquivalent != item.keyEquivalent.lowercased()
+                return [(keys.contains(.command) ? "⌘" : "") + (keys.contains(.control) ? "⌃" : "") + (keys.contains(.option) ? "⌥" : "") + (keys.contains(.shift) || isCapital ? "⇧" : "") + item.keyEquivalent.lowercased()]
+            }
+        }
+        var found: [String] = []
+        for _ in 0..<100 {
+            found = NSApp.mainMenu.map(shortcuts) ?? []
+            if wanted.allSatisfy(found.contains) { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        for keys in wanted { #expect(found.count { $0 == keys } == 1, "\(keys) in \(found)") }
+    }
+
     // MARK: - Pages
 
     @Test func pagesAndFilesDroppedOnTheGrid() async throws {
