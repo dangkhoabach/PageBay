@@ -107,6 +107,9 @@ final class Engine {
     /// Results and decrypted copies live here for the length of a job.
     private static var root: URL { FileManager.default.temporaryDirectory.appendingPathComponent("PageBay-work") }
 
+    /// Pages being changed, until the app quits.
+    static var drafts: URL { root.appendingPathComponent("\(ProcessInfo.processInfo.processIdentifier)/drafts") }
+
     /// Nothing of a document stays behind: at the end what this run made goes,
     /// and at the start what a run that crashed could not take away.
     static func clearFolders(ofThisRun: Bool = false) {

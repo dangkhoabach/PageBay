@@ -3,10 +3,10 @@
 ![Choosing between four levels of compression: each page is a bar that shows what it weighs now and what will be left, then three files are made smaller](docs/screenshots/compress-levels.webp)
 
 A native macOS app (Swift, SwiftUI and AppKit) for the everyday work with PDF files: put pages
-together and take them apart, make files small enough to send, make scans searchable, turn
-pictures into PDFs and back, number and sign pages, black out what others should not read, set
-passwords and take out personal details. Everything happens on your Mac, and your originals stay as
-they are.
+together and take them apart, change their text, fill in forms, make files small enough to send,
+make scans searchable, turn them into Word documents, turn pictures into PDFs and back, number and
+sign pages, black out what others should not read, set passwords and take out personal details.
+Everything happens on your Mac, and your originals stay as they are.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/pages-dark.webp"><img src="docs/screenshots/pages-light.webp" alt="Pages: eighteen pages from three files laid out as sheets of paper, three of them chosen"></picture>
 
@@ -15,7 +15,17 @@ they are.
 - **Pages.** Drop PDFs, pictures or whole folders and see every page as a sheet of paper, with a
   colour for the file it came from. Drag pages into order, turn them, take them out, undo. Save
   all of them or only the chosen ones as one PDF, or split them: every page its own file, a few
-  pages in each, or the ranges you write.
+  pages in each, or the ranges you write. Outlines, links and forms come along, and with several
+  files each gets its own part of the outline.
+- **Edit text.** Click a paragraph and type. New words take the font of the document, or the same
+  one from your Mac where the document's own lacks a letter, and lines break and fill up as they
+  did. Change the font, size, colour and alignment, drag a paragraph elsewhere, move what stands
+  below it down, or write where there was nothing. Every change is made in the page itself, so what
+  you see is what you get. It works on a scan too: the old words are covered in the colour of the
+  paper.
+- **Fill in forms.** On the page itself, with every Vietnamese accent, going from box to box with
+  Tab. Other programs can read the entries and fill in further, or the answers become part of the
+  page.
 - **Compress.** Four levels, each with its size before you press the button, worked out from the
   pictures in your files, and a bar for every page. Or name a limit in megabytes, and PageBay finds
   the best level that stays under it; when nothing does, it says how small the file gets. Text and
@@ -23,8 +33,11 @@ they are.
 - **Text.** Makes a scan searchable, so its words can be found, selected and copied, with the
   text recognition of macOS. The page keeps looking the same, and pages that have text already
   are left alone. macOS often mistakes one Vietnamese tone mark for another; PageBay compares
-  doubtful words with a list of word pairs and corrects the tone. The words alone can be saved as a
-  `.txt` file.
+  doubtful words with a list of word pairs and corrects the tone. It also takes a second look at ink
+  macOS passed over, such as single figures in a table. The words alone can be saved as a `.txt`
+  file.
+- **PDF to Word.** A `.docx` with real paragraphs, tables, headers, footers, footnotes and pictures,
+  not a text box for every line. Scans are read first.
 - **Pictures.** Pictures to PDF, on A4 or at their own size, turned upright and searchable if you
   like; every page of a TIFF counts. PDF to JPEG or PNG, at the resolution you choose. The place
   and the camera of a photo do not go into the PDF.
@@ -44,8 +57,8 @@ they are.
 - **Watched folders.** PDFs that arrive in a folder, from a scanner for example, are made
   searchable, smaller or into PDF/A by themselves. Results go to a folder inside it. PageBay watches
   while it is open, and can open at login.
-- **Shortcuts.** Ten actions, to put into shortcuts of your own: compress, make searchable, get the
-  text, put together, split, number, watermark, PDF/A, set and remove a password.
+- **Shortcuts.** Eleven actions, to put into shortcuts of your own: compress, make searchable, get
+  the text, convert to Word, put together, split, number, watermark, PDF/A, set and remove a password.
 - **From Finder.** Open With, the Dock icon, and three entries in the Services menu of chosen
   files: *Put Together with PageBay*, *Make Smaller with PageBay* and *Make Searchable with
   PageBay*.
@@ -101,16 +114,24 @@ Download the latest version from
   turned off.
 - The work on your files is done by a separate program in a sandbox that has no network and may
   write only to the folder of its job and to its cache. That folder is deleted when the work is
-  done. The small pictures of the pages are drawn by macOS, in the app itself.
+  done; pages whose text you are changing stay in it until you quit. The pictures of the pages are
+  drawn by macOS, in the app itself.
 - Passwords are kept in memory only, and never appear in the list of running programs or in a log.
   One you write into a shortcut is kept there by Shortcuts.
 - Of a watched folder, PageBay keeps the names of the files it has seen, so that none is done twice.
 
 ## Limitations
 
-- PageBay does not edit the text of a page or fill in forms. The signature it puts on a page is a
-  picture, not a digital signature. It says when a file is digitally signed: any change breaks that
-  signature, so the new file loses it and the original keeps it.
+- The signature PageBay puts on a page is a picture, not a digital signature. It says when a file is
+  digitally signed: any change breaks that signature, so the new file loses it and the original
+  keeps it.
+- Editing text works one paragraph at a time. Text does not flow on to the next page, there is no
+  find and replace, and pictures and lines cannot be changed. Text that runs downwards, and scripts
+  such as Arabic and Hindi, are left alone.
+- Forms that work out a sum do not do so here, and those made only for Adobe Acrobat (XFA) cannot be
+  filled in.
+- A Word document made from a PDF is a close copy, not the file the PDF came from. Lines and pages
+  can break elsewhere, drawings come out as pictures, and formulas can lose their layout.
 - Look through a blacked-out file before you send it. Finding a word needs a page with text, and
   the length of a box can still hint at what was under it.
 - PDF/A files are checked against their originals page by page, but not by a validator. A few files
@@ -126,7 +147,8 @@ Download the latest version from
 ## How it works
 
 - **`PageBayCore`** (Swift package): reads what a file is made of, arranges pages, works out and
-  applies compression, places the recognised text, and names and delivers the results. It is
+  applies compression, places the recognised text, finds the paragraphs and tables of a page, sets
+  changed text, writes Word documents, and names and delivers the results. It is
   tested headless, against real files it makes itself.
 - **`pdfwork`** runs that package as a program of its own, one job after the other, so a damaged
   file can never take the app down with it.

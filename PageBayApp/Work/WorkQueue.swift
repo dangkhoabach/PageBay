@@ -9,7 +9,7 @@ final class WorkQueue {
     static let shared = WorkQueue()
 
     enum Kind: String, CaseIterable {
-        case join, split, compress, read, toText, fromPictures, toPictures, mark, redact, lock, unlock, clean, flatten, archive
+        case join, split, compress, read, toText, toWord, fromPictures, toPictures, fill, edit, mark, redact, lock, unlock, clean, flatten, archive
 
         /// Only these make a better version of the same document, which may
         /// take the original's place when the user has said so.
@@ -155,7 +155,8 @@ final class WorkQueue {
             guard let first = outcome.files.first else { continue }
             files = outcome.files
             folders.append(URL(fileURLWithPath: first).deletingLastPathComponent())
-            sources = [Source(path: first)]
+            // A locked document stays locked in between.
+            sources = [Source(path: first, password: item.sources.first?.password)]
         }
         try Task.checkCancellation()
         result.count = files.count
@@ -207,7 +208,7 @@ final class WorkQueue {
             }
             if settings().replacesOriginals, item.kind.mayReplaceOriginal { return [try replace(original, with: files[0])] }
             // Its ending tells a text apart from the document already.
-            let target = Delivery.freeName(for: base, note: item.kind == .toText ? nil : item.kind.note, ending: ending, in: folder)
+            let target = Delivery.freeName(for: base, note: [.toText, .toWord].contains(item.kind) ? nil : item.kind.note, ending: ending, in: folder)
             try Delivery.move(files[0], to: target)
             return [target]
         }

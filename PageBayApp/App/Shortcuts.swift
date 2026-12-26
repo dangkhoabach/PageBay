@@ -39,6 +39,21 @@ struct TextIntent: AppIntent {
     }
 }
 
+struct WordIntent: AppIntent {
+    static let title: LocalizedStringResource = "Convert PDFs to Word"
+    static let description = IntentDescription("Word documents with the paragraphs, tables and pictures of the pages. Pages that are only pictures are read first.")
+    static var parameterSummary: some ParameterSummary { Summary("Convert \(\.$files) to Word") }
+
+    @Parameter(title: "PDFs", supportedTypeIdentifiers: ["com.adobe.pdf"]) var files: [IntentFile]
+
+    func perform() async throws -> some IntentResult & ReturnsValue<[IntentFile]> {
+        // Not the PDF itself in place of a Word document.
+        var made: [IntentFile] = []
+        for file in files { made += try await ShortcutWork.run([file], [SettingsStore.shared.settings.word]) }
+        return .result(value: made)
+    }
+}
+
 struct JoinIntent: AppIntent {
     static let title: LocalizedStringResource = "Put PDFs and Pictures Together"
     static let description = IntentDescription("One PDF with the pages of all files, in their order. A picture becomes a page.")
@@ -176,7 +191,9 @@ enum ShortcutWork {
     static func join(_ files: [IntentFile]) async throws -> IntentFile {
         try await withFolder { folder in
             let sources = try place(files, in: folder), picks = try await pages(of: sources)
-            guard let made = try await perform(sources, [.assemble(pages: picks)], named: files.first?.filename).first else { throw ShortcutFailure(Failure(.nothingSelected)) }
+            // As on the page Pages: each document has its part of the outline.
+            let titles = zip(files, sources).map { JobRunner.isPicture($1.path) ? nil : ($0.filename as NSString).deletingPathExtension }
+            guard let made = try await perform(sources, [.assemble(pages: picks, titles: titles.count { $0 != nil } > 1 ? titles : [])], named: files.first?.filename).first else { throw ShortcutFailure(Failure(.nothingSelected)) }
             return made
         }
     }

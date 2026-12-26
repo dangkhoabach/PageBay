@@ -26,8 +26,11 @@ PageBay opens documents from anywhere and handles passwords. These are in scope:
   without being asked.
 - **Passwords:** a password that ends up in a log, in the list of running programs or in a file that stays behind; a
   file that says it is protected and is not.
-- **Traces:** contents of a document left on disk after the work is done; details that were to be removed still being
-  in the result; the place a photo was taken carried into a PDF.
+- **Traces:** contents of a document left on disk after the work is done (pages you edit stay in the app's temporary
+  folder until PageBay quits, or until its next start after a crash); details that were to be removed still being in the
+  result; the place a photo was taken carried into a PDF.
+- **Edited text and forms:** words that were replaced still being in the file as text; an answer that shows on the page
+  and differs from the one the file holds.
 - **Blacking out:** anything that was under a box still being in the new file, as text, as a picture, or in its outline,
   attachments, forms or details.
 - **Watched folders:** a file in one that makes PageBay read, move or change anything other than that file and its

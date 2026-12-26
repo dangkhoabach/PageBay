@@ -37,9 +37,13 @@ public struct QPDF: Sendable {
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = output
         process.standardError = errors
+        // Foundation's own way of waiting looks only every sixty milliseconds,
+        // far longer than most of what is asked here takes.
+        let ended = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in ended.signal() }
         do { try process.run() } catch { throw Failure(.toolFailed, "qpdf did not start") }
         let printed = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
+        ended.wait()
 
         // 3 is "done, with warnings": common with files from office scanners.
         guard process.terminationStatus == 0 || process.terminationStatus == 3 else {
@@ -50,7 +54,7 @@ public struct QPDF: Sendable {
 
     /// Made in place, for this user only. Foundation would write it to the
     /// shared temporary folder first, which the sandbox refuses.
-    private static func newFile(_ url: URL) throws -> FileHandle {
+    static func newFile(_ url: URL) throws -> FileHandle {
         let descriptor = open(url.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
         guard descriptor >= 0 else { throw Failure(.cannotWrite) }
         return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)

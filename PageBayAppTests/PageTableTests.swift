@@ -142,6 +142,12 @@ final class Folder {
         #expect(action == .assemble(pages: [PagePick(source: 0, page: 1), PagePick(source: 0, page: 2, turn: 90)]))
     }
 
+    @Test func eachDocumentHasItsPartOfTheOutline() async throws {
+        await fill()
+        guard case .assemble(_, let titles) = table.job(for: table.pages).action else { Issue.record("not put together"); return }
+        #expect(titles == ["One", "Two"])
+    }
+
     @Test func aBrokenFileDoesNotKeepTheOthersOut() async throws {
         let broken = folder.url.appendingPathComponent("broken.pdf")
         try Data("%PDF-1.4 nothing".utf8).write(to: broken)

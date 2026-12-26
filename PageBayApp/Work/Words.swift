@@ -15,6 +15,9 @@ extension WorkQueue.Kind {
         case .clean: "person.crop.circle.badge.minus"
         case .flatten: "pin"
         case .toText: "doc.plaintext"
+        case .toWord: "doc.richtext"
+        case .fill: "checklist"
+        case .edit: "character.cursor.ibeam"
         case .mark: "seal"
         case .redact: "eye.slash"
         case .archive: "archivebox"
@@ -34,6 +37,9 @@ extension WorkQueue.Kind {
         case .clean: "Remove the details"
         case .flatten: "Fix notes in place"
         case .toText: "Text to a file"
+        case .toWord: "PDF to Word"
+        case .fill: "Fill in forms"
+        case .edit: "Edit text"
         case .mark: "Numbers and marks"
         case .redact: "Black out"
         case .archive: "PDF/A"
@@ -55,6 +61,9 @@ extension WorkQueue.Kind {
         case .clean: String(localized: "clean", bundle: bundle, comment: "File name: Contract (clean).pdf")
         case .flatten: String(localized: "fixed", bundle: bundle, comment: "File name: Contract (fixed).pdf")
         case .toText: String(localized: "text", bundle: bundle, comment: "File name: Contract (text).txt")
+        case .toWord: "Word"
+        case .fill: String(localized: "filled in", bundle: bundle, comment: "File name: Contract (filled in).pdf")
+        case .edit: String(localized: "edited", bundle: bundle, comment: "File name: Contract (edited).pdf")
         case .mark: String(localized: "marked", bundle: bundle, comment: "File name: Contract (marked).pdf")
         case .redact: String(localized: "blacked out", bundle: bundle, comment: "File name: Contract (blacked out).pdf")
         case .archive: "PDF-A"
@@ -136,6 +145,9 @@ extension WorkQueue.Item {
         case .clean: return Text("The details are gone")
         case .flatten: return Text("The notes are part of the pages now")
         case .toText: return result.files.isEmpty ? Text("No words were found, so no new file was made") : Text("The words of all pages")
+        case .toWord: return result.files.isEmpty ? Text("The pages are empty, so no new file was made") : Text("Ready for Word, Pages and Google Docs")
+        case .fill: return steps.count > 1 ? Text("Filled in, and the answers are part of the page") : Text("Filled in, and the boxes can still be changed")
+        case .edit: return Text("The new words are on the pages")
         case .mark: return Text("The marks are on the pages")
         case .redact: return Text("What was under the boxes is gone")
         case .archive: return isByItself && result.files.isEmpty ? nil : Text("Ready to be kept for years")

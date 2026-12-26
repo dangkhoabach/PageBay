@@ -35,4 +35,5 @@ final class FinderServices: NSObject {
 
 extension PageBayCore.Settings {
     var reading: Job.Action { .recognise(languages: readingLanguages, fixTones: fixTones) }
+    var word: Job.Action { .word(languages: readingLanguages, fixTones: fixTones) }
 }

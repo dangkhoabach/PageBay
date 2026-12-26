@@ -5,7 +5,9 @@ import Foundation
 public struct Job: Codable, Sendable {
     public enum Action: Codable, Equatable, Sendable {
         case inspect
-        case assemble(pages: [PagePick])
+        /// With a title for each source that is to have an entry of its own in
+        /// the outline; a picture has none.
+        case assemble(pages: [PagePick], titles: [String?] = [])
         /// One result per group of page numbers.
         case split(groups: [[Int]])
         case compress(CompressionLevel)
@@ -24,6 +26,14 @@ public struct Job: Codable, Sendable {
         /// Where some words stand, as boxes to black out.
         case find(String)
         case extractText
+        case form
+        /// What goes into each field, by its `id`.
+        case fill([String: [String]])
+        /// The paragraphs of a page, from 1.
+        case paragraphs(page: Int)
+        case edit([TextEdit])
+        /// Pages without words are recognised on the way.
+        case word(languages: [String], fixTones: Bool)
         case archive
     }
 
@@ -73,6 +83,9 @@ public struct Outcome: Codable, Equatable, Sendable {
     public var estimates: [SizeEstimate]?
     public var recognition: RecognitionResult?
     public var found: [Redaction]?
+    public var form: Form?
+    public var paragraphs: [TextBlock]?
+    public var notes: [EditNote]?
 
     public init() {}
 }

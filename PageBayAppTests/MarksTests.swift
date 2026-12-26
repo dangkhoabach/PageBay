@@ -10,7 +10,7 @@ import Testing
 
     /// A page 400 by 500 points large in a window nobody sees.
     @MainActor
-    private final class Hand {
+    final class Hand {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 428, height: 528), styleMask: [.titled], backing: .buffered, defer: false)
         let canvas: PageCanvas
 
@@ -32,6 +32,11 @@ import Testing
             canvas.mouseDragged(with: event(.leftMouseDragged, (start.0 + end.0) / 2, (start.1 + end.1) / 2))
             canvas.mouseDragged(with: event(.leftMouseDragged, end.0, end.1))
             canvas.mouseUp(with: event(.leftMouseUp, end.0, end.1))
+        }
+
+        func click(_ x: Double, _ y: Double) {
+            canvas.mouseDown(with: event(.leftMouseDown, x, y))
+            canvas.mouseUp(with: event(.leftMouseUp, x, y))
         }
 
         func press(_ key: Int, _ code: UInt16) {

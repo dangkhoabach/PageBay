@@ -27,7 +27,12 @@ final class Samples {
     static let tones = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().appendingPathComponent("PageBayApp/Resources/tones-vi.txt")
 
+    /// The first questions to the system's font service must not come from
+    /// several threads at once: some would never get an answer.
+    private static let fonts = ["TimesNewRomanPSMT", "TimesNewRomanPS-BoldMT", "Times New Roman", "ArialMT", "Helvetica"].map { CTFontGetSize(CTFontCreateWithName($0 as CFString, 12, nil)) }
+
     init() {
+        _ = Self.fonts
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("PageBayTests-\(UUID().uuidString)")
         try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
@@ -88,6 +93,39 @@ final class Samples {
         }
         document.write(to: url)
         return url
+    }
+
+    /// A page drawn by hand, as a PDF or as a scan of one.
+    func page(_ name: String, isScan: Bool = false, size: CGSize = CGSize(width: 595, height: 842), _ draw: (CGContext) -> Void) -> URL {
+        let url = url(name)
+        var box = CGRect(origin: .zero, size: size)
+        let context = CGContext(url as CFURL, mediaBox: &box, nil)!
+        context.beginPage(mediaBox: &box)
+        if isScan {
+            let scale = 200 / 72.0, picture = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            picture.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+            picture.fill(CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+            picture.scaleBy(x: scale, y: scale)
+            draw(picture)
+            context.draw(picture.makeImage()!, in: box)
+        } else { draw(context) }
+        context.endPage()
+        context.closePDF()
+        return url
+    }
+
+    static func write(_ text: String, _ x: Double, _ y: Double, _ font: String = "TimesNewRomanPSMT", _ size: Double = 13, in context: CGContext) {
+        context.textPosition = CGPoint(x: x, y: y)
+        CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: CTFontCreateWithName(font as CFString, size, nil)])), context)
+    }
+
+    /// Cells from the upper left corner, with their words.
+    static func table(_ rows: [[String]], widths: [Double], height: Double = 24, at corner: CGPoint, in context: CGContext) {
+        let right = corner.x + widths.reduce(0, +), bottom = corner.y - Double(rows.count) * height
+        context.setLineWidth(0.7)
+        for row in 0...rows.count { context.strokeLineSegments(between: [CGPoint(x: corner.x, y: corner.y - Double(row) * height), CGPoint(x: right, y: corner.y - Double(row) * height)]) }
+        for column in 0...widths.count { let x = corner.x + widths.prefix(column).reduce(0, +); context.strokeLineSegments(between: [CGPoint(x: x, y: corner.y), CGPoint(x: x, y: bottom)]) }
+        for (row, cells) in rows.enumerated() { for (column, text) in cells.enumerated() { write(text, corner.x + widths.prefix(column).reduce(0, +) + 6, corner.y - Double(row) * height - 16, in: context) } }
     }
 
     func photo(_ name: String, type: UTType, width: Int, height: Int, orientation: Int = 1) -> URL {

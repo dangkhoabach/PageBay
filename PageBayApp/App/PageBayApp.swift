@@ -64,10 +64,10 @@ struct PageBayApp: App {
                 Button(title("Take Out")) { if let arranged { arranged.remove(arranged.selection) } }.disabled(hasNoChoice)
             }
             CommandGroup(before: .toolbar) {
-                Button(title("Larger Pages")) { tileWidth = min(tileWidth * 1.25, PageGrid.widths.upperBound) }
-                    .keyboardShortcut("+").disabled(arranged == nil)
-                Button(title("Smaller Pages")) { tileWidth = max(tileWidth / 1.25, PageGrid.widths.lowerBound) }
-                    .keyboardShortcut("-").disabled(arranged == nil)
+                Button(title("Larger Pages")) { if arranged != nil { tileWidth = min(tileWidth * 1.25, PageGrid.widths.upperBound) } else { Stage.shared.zoom *= 1.25 } }
+                    .keyboardShortcut("+").disabled(arranged == nil && !showsOnePage)
+                Button(title("Smaller Pages")) { if arranged != nil { tileWidth = max(tileWidth / 1.25, PageGrid.widths.lowerBound) } else { Stage.shared.zoom /= 1.25 } }
+                    .keyboardShortcut("-").disabled(arranged == nil && !showsOnePage)
                 Divider()
             }
         }
@@ -82,7 +82,16 @@ struct PageBayApp: App {
         }
     }
 
-    private var steps: (any Steps)? { navigation.page == .blackOut ? BlackOut.shared : arranged }
+    private var showsOnePage: Bool { [.marks, .blackOut, .form, .edit].contains(navigation.page) }
+
+    private var steps: (any Steps)? {
+        switch navigation.page {
+        case .blackOut: BlackOut.shared
+        case .form: FormFilling.shared
+        case .edit: TextEditing.shared
+        default: arranged
+        }
+    }
 
     private var hasNoChoice: Bool { arranged?.selection.isEmpty ?? true }
 
@@ -91,7 +100,7 @@ struct PageBayApp: App {
 
     private func undo(_ isBack: Bool) {
         // A field being typed in has its own steps.
-        if let field = NSApp.keyWindow?.firstResponder as? NSText {
+        if let field = NSApp.keyWindow?.firstResponder as? NSText, !PageCanvas.isWriting(field) || (isBack ? field.undoManager?.canUndo : field.undoManager?.canRedo) == true {
             isBack ? field.undoManager?.undo() : field.undoManager?.redo()
         } else {
             isBack ? steps?.undo() : steps?.redo()

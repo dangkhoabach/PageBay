@@ -28,7 +28,10 @@ struct ContentView: View {
                 case .pages: PagesView()
                 case .compress: CompressView()
                 case .text: ReadView()
+                case .word: WordView()
                 case .pictures: PicturesView()
+                case .form: FormView()
+                case .edit: EditView()
                 case .marks: MarksView()
                 case .blackOut: BlackOutView()
                 case .protect: ProtectView()
@@ -93,7 +96,7 @@ private struct PageSubtitle: View {
             if !table.pages.isEmpty { Text("\(table.pages.count) pages") + Text(verbatim: " ") + Text("from \(table.files.count) files") }
         case .pictures where !Navigation.shared.takesPicturesOut:
             if !PageTable.pictures.pages.isEmpty { Text("\(PageTable.pictures.pages.count) pictures") }
-        case .compress, .text, .marks, .blackOut, .protect, .pictures:
+        case .compress, .text, .word, .form, .edit, .marks, .blackOut, .protect, .pictures:
             if !FileShelf.shared.entries.isEmpty { Text("\(FileShelf.shared.entries.count) files") }
         case .watched:
             if !Watcher.shared.folders.isEmpty { Text("\(Watcher.shared.folders.count) folders") }

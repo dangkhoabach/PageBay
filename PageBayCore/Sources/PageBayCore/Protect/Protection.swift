@@ -34,9 +34,16 @@ extension Workspace {
     }
 
     func clean(_ file: OpenedPDF, information: Bool, flatten: Bool, to output: URL) throws {
-        let objects = try PDFObjects(of: file.url, with: qpdf, in: folder)
-        try objects.write(information ? objects.withoutDetails : [:], to: output, with: qpdf, in: folder,
-                          options: flatten ? ["--generate-appearances", "--flatten-annotations=all"] : [])
+        let objects = try PDFObjects(of: file.url, with: qpdf, in: folder), details = information ? objects.withoutDetails : [:]
+        if flatten {
+            let flat = url("flat.pdf")
+            defer { try? FileManager.default.removeItem(at: flat) }
+            try objects.write(details, to: flat, with: qpdf, in: folder, options: ["--generate-appearances", "--flatten-annotations=all"])
+            // Boxes nobody filled in stay behind, with the names and the
+            // entries of the others hanging on to them.
+            let rest = try PDFObjects(of: flat, with: qpdf, in: folder)
+            try rest.write(rest.withoutBoxes, to: output, with: qpdf, in: folder)
+        } else { try objects.write(details, to: output, with: qpdf, in: folder) }
         try check(output, pages: file.pageCount)
         if let protection = file.protection { try protect(output, like: protection) }
     }

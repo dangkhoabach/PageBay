@@ -12,6 +12,9 @@ class PageCanvas: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
+    /// Whether the field is one that lies on a page.
+    static func isWriting(_ field: NSText) -> Bool { field.superview is PageCanvas || field.enclosingScrollView?.superview is PageCanvas }
+
     var paper: NSRect {
         let room = bounds.insetBy(dx: 14, dy: 14)
         guard room.width > 0, room.height > 0 else { return .zero }
@@ -67,6 +70,26 @@ class PageCanvas: NSView {
         case .downArrow: CGVector(dx: 0, dy: -length)
         default: nil
         }
+    }
+}
+
+/// Something on a page that VoiceOver can read and press.
+final class PageElement: NSAccessibilityElement {
+    private var press: () -> Void = {}
+
+    convenience init(_ role: NSAccessibility.Role, _ label: String, value: Any?, at frame: NSRect, on canvas: PageCanvas, press: @escaping () -> Void) {
+        self.init()
+        self.press = press
+        setAccessibilityRole(role)
+        setAccessibilityLabel(label)
+        setAccessibilityValue(value)
+        setAccessibilityParent(canvas)
+        setAccessibilityFrameInParentSpace(frame)
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        press()
+        return true
     }
 }
 

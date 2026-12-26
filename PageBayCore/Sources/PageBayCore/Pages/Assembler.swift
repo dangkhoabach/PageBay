@@ -19,6 +19,8 @@ extension Workspace {
     /// Cuts a file into pieces of `size` pages in one go. Asking for them one
     /// by one would read the whole file again for each.
     func cut(_ file: OpenedPDF, every size: Int) throws -> [URL] {
+        // An outline of a single page leads nowhere.
+        let signposts = size > 1 ? try signposts(of: file) : nil
         let pieces = url("pieces")
         try FileManager.default.createDirectory(at: pieces, withIntermediateDirectories: true)
         try qpdf.run([file.url.path, "--object-streams=generate", "--split-pages=\(size)", pieces.appendingPathComponent("%d.pdf").path], in: folder)
@@ -28,15 +30,18 @@ extension Workspace {
         return try made.enumerated().map { index, name in
             let part = url("part-\(index + 1).pdf")
             try FileManager.default.moveItem(at: pieces.appendingPathComponent(name), to: part)
-            try check(part, pages: min(size, file.pageCount - index * size))
+            let count = min(size, file.pageCount - index * size)
+            if let signposts, signposts.hasOutline { try guide((1...count).map { PagePick(source: 0, page: index * size + $0) }, through: [signposts], titles: [], in: part) }
+            try check(part, pages: count)
             if let protection = file.protection { try protect(part, like: protection) }
             return part
         }
     }
 
     /// Puts pages together in the given order. The first page's file lends the
-    /// result its outline, form and information, as qpdf's primary input.
-    func assemble(_ picks: [PagePick], from files: [OpenedPDF], to output: URL) throws {
+    /// result its form and information, as qpdf's primary input; the outlines
+    /// of all files come along, under `titles` if there are any.
+    func assemble(_ picks: [PagePick], from files: [OpenedPDF], signposts: [Signposts], titles: [String?] = [], to output: URL) throws {
         guard let first = picks.first else { throw Failure(.nothingSelected) }
         guard picks.allSatisfy({ files.indices.contains($0.source) && (1...files[$0.source].pageCount).contains($0.page) }) else {
             throw Failure(.badRange)
@@ -55,6 +60,7 @@ extension Workspace {
             if !turned.isEmpty { arguments.append("--rotate=+\(turn):" + PageRanges.text(turned)) }
         }
         try qpdf.run(arguments + [output.path], in: folder)
+        try guide(picks, through: signposts, titles: titles, in: output)
         try check(output, pages: picks.count)
         if let protection = files[first.source].protection { try protect(output, like: protection) }
     }

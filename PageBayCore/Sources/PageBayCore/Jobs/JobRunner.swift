@@ -43,11 +43,11 @@ public final class JobRunner {
         case .inspect:
             outcome.inspection = try workspace.inspect(workspace.open(first, as: "source"))
 
-        case .assemble(let pages):
+        case .assemble(let pages, let titles):
             let files = try job.sources.enumerated().map { index, source in
                 try Self.isPicture(source.path) ? openPicture(source, index, in: workspace) : workspace.open(source, as: "source-\(index)")
             }
-            try workspace.assemble(pages, from: files, to: output)
+            try workspace.assemble(pages, from: files, signposts: files.map(workspace.signposts), titles: titles, to: output)
             outcome.files = [output.path]
 
         case .split(let groups):
@@ -57,9 +57,10 @@ public final class JobRunner {
                 outcome.files = try workspace.cut(file, every: size).map(\.path)
                 break
             }
+            let signposts = try workspace.signposts(of: file)
             for (index, group) in groups.enumerated() {
                 let part = workspace.url("part-\(index + 1).pdf")
-                try workspace.assemble(group.map { PagePick(source: 0, page: $0) }, from: [file], to: part)
+                try workspace.assemble(group.map { PagePick(source: 0, page: $0) }, from: [file], signposts: [signposts], to: part)
                 outcome.files.append(part.path)
                 progress(index + 1, groups.count)
             }
@@ -144,6 +145,35 @@ public final class JobRunner {
         case .extractText:
             let text = workspace.url("result.txt")
             outcome.files = try workspace.writeText(of: workspace.open(first, as: "source"), to: text, progress: progress) ? [text.path] : []
+
+        case .form:
+            outcome.form = try workspace.form(of: workspace.open(first, as: "source"))
+
+        case .fill(let values):
+            try workspace.fill(workspace.open(first, as: "source"), values, to: output)
+            outcome.files = [output.path]
+
+        case .paragraphs(let number):
+            guard let page = CGPDFDocument(try workspace.open(first, as: "source").url as CFURL)?.page(at: number) else { throw Failure(.badRange) }
+            outcome.paragraphs = PageLayout(page).blocks
+
+        case .edit(let edits):
+            outcome.notes = try workspace.edit(workspace.open(first, as: "source"), edits, to: output)
+            outcome.files = [output.path]
+
+        case .word(let languages, let fixTones):
+            var file = try workspace.open(first, as: "source")
+            if !languages.isEmpty {
+                let read = workspace.url("read.pdf")
+                let result = try workspace.recognise(file, languages: languages, fixer: fixTones && languages.contains { $0.hasPrefix("vi") } ? fixer : nil, to: read, progress: progress)
+                if result.recognised > 0 {
+                    lastRecognition = Date()
+                    file = OpenedPDF(url: read, pageCount: file.pageCount, protection: nil)
+                    outcome.recognition = result
+                }
+            }
+            let word = workspace.url("result.docx")
+            outcome.files = try workspace.writeWord(of: file, to: word, progress: progress) ? [word.path] : []
 
         case .archive:
             try workspace.archive(workspace.open(first, as: "source"), to: output, progress: progress)

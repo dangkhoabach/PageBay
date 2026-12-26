@@ -21,7 +21,12 @@ guard let folder = argument("--folder"), let qpdf = argument("--qpdf") else {
 
 let encoder = JSONEncoder(), decoder = JSONDecoder()
 func send(_ event: JobEvent) {
-    guard let line = try? encoder.encode(event) else { return }
+    guard let line = try? encoder.encode(event) else {
+        // A page without a size has shares that are no numbers. The app waits
+        // for an answer all the same.
+        if case .finished = event.kind { send(JobEvent(id: event.id, kind: .failed(Failure(.damaged)))) }
+        return
+    }
     print(String(decoding: line, as: UTF8.self))
 }
 

@@ -214,6 +214,8 @@ final class PageTable {
             if !used.contains(where: { $0.id == file.id }) { used.append(file) }
             return PagePick(source: used.firstIndex { $0.id == file.id }!, page: page.number, turn: page.turn)
         }
-        return (used.map(\.source), .assemble(pages: picks))
+        // With more than one document, each has its part of the outline.
+        let titles = used.map { JobRunner.isPicture($0.source.path) ? nil : ($0.name as NSString).deletingPathExtension }
+        return (used.map(\.source), .assemble(pages: picks, titles: titles.count { $0 != nil } > 1 ? titles : []))
     }
 }

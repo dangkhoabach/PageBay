@@ -73,6 +73,46 @@ import Testing
         #expect(try recognise(text).files.isEmpty)
     }
 
+    /// The first look leaves out numbers that stand alone and dots to write on.
+    @Test(arguments: [0, 1]) func nothingIsPassedOver(quarters: Int) throws {
+        let size = quarters == 0 ? CGSize(width: 595, height: 842) : CGSize(width: 842, height: 595)
+        let rows = [["STT", "Tên trường", "Kiểu", "Bắt buộc"], ["1", "Mã định danh", "STRING", "x"], ["2", "Số điện thoại", "NUMBER", ""], ["3", "Địa chỉ thường trú", "STRING", "x"]]
+        let file = samples.page("table.pdf", isScan: true, size: size) { context in
+            if quarters == 1 {
+                context.translateBy(x: 842, y: 0)
+                context.rotate(by: .pi / 2)
+            }
+            Samples.write("Danh mục thông tin cần kê khai của người nộp hồ sơ theo quy định", 60, 520, in: context)
+            Samples.table(rows, widths: [40, 180, 100, 80], at: CGPoint(x: 60, y: 480), in: context)
+            Samples.write("Họ và tên người khai: " + String(repeating: ".", count: 80), 60, 340, in: context)
+        }
+        let text = pageText(try #require(try recognise(file).files.first)), words = text.split(whereSeparator: \.isWhitespace)
+        #expect(["1", "2", "3"].allSatisfy { words.contains($0[...]) }, "\(text)")
+        #expect(words.count { $0 == "x" || $0 == "X" } == 2, "\(text)")
+        #expect((60...100).contains(text.count { $0 == "." }), "\(text)")
+    }
+
+    /// Scanners put words read as if they were English behind the picture.
+    @Test func wordsMisreadByAScannerAreReplaced() throws {
+        let file = samples.page("misread.pdf", isScan: true) { context in for (index, line) in Samples.sentences.enumerated() { Samples.write(line, 60, 760 - Double(index) * 30, in: context) } }
+        let layer = [Samples.sentences.enumerated().map { index, line in
+            TextLine(text: line.folding(options: .diacriticInsensitive, locale: nil).replacingOccurrences(of: "đ", with: "d"), box: CGRect(x: 60 / 595.0, y: (756 - Double(index) * 30) / 842, width: 0.6, height: 0.02))
+        }]
+        let words = samples.url("layer.pdf"), misread = samples.url("both.pdf")
+        try TextLayer.write(layer, sizes: [CGSize(width: 595, height: 842)], to: words)
+        try QPDF(program: #require(Samples.qpdf)).run([file.path, "--overlay", words.path, "--", misread.path], in: samples.folder)
+        #expect(pageText(misread.path).contains("nghiem thu"))
+        let outcome = try recognise(misread), text = pageText(try #require(outcome.files.first))
+        #expect(outcome.recognition?.recognised == 1)
+        #expect(text.contains("nghiệm thu") && !text.contains("nghiem thu"), "\(text)")
+        #expect(difference(file, URL(fileURLWithPath: outcome.files[0])) <= 2)
+    }
+
+    @Test func otherLanguagesAreNotTakenForMisread() {
+        #expect(Recogniser.looksMisread("Quy dinh nay quy dinh ve viec quan ly cua co quan nha nuoc trong hoat dong"))
+        for text in ["Quy định này quy định về việc quản lý của cơ quan nhà nước", "The contract is signed by both parties and takes effect today", "Der Vertrag tritt am Tag der Unterzeichnung in Kraft"] { #expect(!Recogniser.looksMisread(text)) }
+    }
+
     @Test func aProtectedScanStaysProtected() throws {
         let locked = try samples.runner().run(Job(sources: [Source(path: samples.scan("s.pdf").path)], action: .setPassword("open me"))).files[0]
         #expect(throws: Failure(.needsPassword)) { try recognise(URL(fileURLWithPath: locked)) }

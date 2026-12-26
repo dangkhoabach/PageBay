@@ -41,7 +41,7 @@ struct Compressor {
             $0.reference.localizedStandardCompare($1.reference) == .orderedAscending
         }
         let plain = workspace.url("rewritten.pdf")
-        try objects.write([:], to: plain, with: workspace.qpdf, in: workspace.folder)
+        try objects.write([:], to: plain, with: workspace.qpdf, in: workspace.folder, options: PDFObjects.smallest)
         rewritten = fileSize(plain)
         try? FileManager.default.removeItem(at: plain)
     }
@@ -149,7 +149,7 @@ struct Compressor {
         }
         let (streams, _, hasFailed) = results.value
         guard !hasFailed else { throw Failure(.cannotWrite) }
-        try objects.write(streams, to: output, with: workspace.qpdf, in: workspace.folder)
+        try objects.write(streams, to: output, with: workspace.qpdf, in: workspace.folder, options: PDFObjects.smallest)
         try workspace.check(output, pages: file.pageCount)
         if let protection = file.protection { try workspace.protect(output, like: protection) }
         if fileSize(output) < originalSize { return true }
@@ -159,7 +159,7 @@ struct Compressor {
 }
 
 /// Something a few threads change, one at a time.
-private final class Shared<Value>: @unchecked Sendable {
+final class Shared<Value>: @unchecked Sendable {
     private let lock = NSLock()
     private var stored: Value
 

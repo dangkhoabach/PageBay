@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The pages of the window.
 enum AppPage: String, CaseIterable, Identifiable {
-    case pages, compress, text, pictures, marks, blackOut, protect, queue, watched, settings
+    case pages, compress, text, word, pictures, form, edit, marks, blackOut, protect, queue, watched, settings
 
     var id: Self { self }
 
@@ -13,7 +13,10 @@ enum AppPage: String, CaseIterable, Identifiable {
         case .pages: "Pages"
         case .compress: "Compress"
         case .text: "Text"
+        case .word: "PDF to Word"
         case .pictures: "Pictures"
+        case .form: "Fill in forms"
+        case .edit: "Edit text"
         case .marks: "Numbers and marks"
         case .blackOut: "Black out"
         case .watched: "Watched folders"
@@ -28,7 +31,10 @@ enum AppPage: String, CaseIterable, Identifiable {
         case .pages: "square.grid.2x2"
         case .compress: "arrow.down.right.and.arrow.up.left"
         case .text: "text.viewfinder"
+        case .word: "doc.richtext"
         case .pictures: "photo.on.rectangle"
+        case .form: "checklist"
+        case .edit: "character.cursor.ibeam"
         case .marks: "seal"
         case .blackOut: "eye.slash"
         case .watched: "folder.badge.gearshape"
@@ -38,7 +44,7 @@ enum AppPage: String, CaseIterable, Identifiable {
         }
     }
 
-    static let documents: [AppPage] = [.pages, .compress, .text, .pictures, .marks, .blackOut, .protect]
+    static let documents: [AppPage] = [.pages, .edit, .form, .compress, .text, .word, .pictures, .marks, .blackOut, .protect]
 }
 
 @MainActor
@@ -58,7 +64,7 @@ final class Navigation {
         case .pages, .queue, .watched, .settings:
             page = .pages
             Task { await PageTable.shared.add(urls) }
-        case .compress, .text, .marks, .blackOut, .protect:
+        case .compress, .text, .word, .form, .edit, .marks, .blackOut, .protect:
             let rest = FileShelf.shared.add(urls)
             // Only pictures: they can become a PDF first.
             if rest.count == urls.count, rest.contains(where: { !FileShelf.files(in: $0) { JobRunner.isPicture($0.path) }.isEmpty }) {

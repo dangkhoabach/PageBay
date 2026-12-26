@@ -9,7 +9,8 @@ struct PDFObjects {
     let pages: [String]
     /// The file these are the objects of: the one asked about, or a mended
     /// copy of it.
-    private let file: URL
+    private var file: URL
+    private let isMended: Bool
 
     /// With a name for `streams`, their data is written to files that begin
     /// with it.
@@ -25,6 +26,7 @@ struct PDFObjects {
             (file, data) = (mended, try qpdf.run(question + [mended.path], in: folder))
         }
         self.file = file
+        isMended = isDamaged
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let parts = root["qpdf"] as? [Any], parts.count == 2,
               let header = parts[0] as? [String: Any], let objects = parts[1] as? [String: Any],
@@ -61,6 +63,15 @@ struct PDFObjects {
 
     private var trailer: [String: Any] { (objects["trailer"] as? [String: Any])?["value"] as? [String: Any] ?? [:] }
 
+    /// Text as the file means it. qpdf marks how it was written.
+    func text(_ item: Any?) -> String? {
+        guard let text = value(item) as? String else { return nil }
+        if text.hasPrefix("u:") { return String(text.dropFirst(2)) }
+        guard text.hasPrefix("b:") else { return nil }
+        let signs = Array(text.dropFirst(2))
+        return String(String.UnicodeScalarView(stride(from: 0, to: signs.count - 1, by: 2).compactMap { UInt8(String(signs[$0...$0 + 1]), radix: 16).map(Unicode.Scalar.init) }))
+    }
+
     /// What the file says about itself, in any of the places for it.
     var details: [String] {
         let names = (dictionary(trailer["/Info"]) ?? [:]).keys.map { String($0.dropFirst()) }.sorted()
@@ -89,6 +100,17 @@ struct PDFObjects {
         return changes
     }
 
+    /// The pages without the boxes of a form.
+    var withoutBoxes: [String: Change] {
+        pages.reduce(into: [:]) { changes, page in
+            guard var item = dictionary(page), let notes = value(item["/Annots"]) as? [Any] else { return }
+            let rest = notes.filter { dictionary($0)?["/Subtype"] as? String != "/Widget" }
+            guard rest.count < notes.count else { return }
+            item["/Annots"] = rest.isEmpty ? nil : rest
+            changes[page] = .value(item)
+        }
+    }
+
     /// Everything the file says about itself, taken out. qpdf's own way keeps
     /// the date of the last change and what is hidden in pages and pictures.
     var withoutDetails: [String: Change] {
@@ -97,7 +119,25 @@ struct PDFObjects {
         return changes
     }
 
-    private var catalog: [String: Any] { dictionary(trailer["/Root"]) ?? [:] }
+    var catalogReference: String? { trailer["/Root"] as? String }
+    var catalog: [String: Any] { dictionary(trailer["/Root"]) ?? [:] }
+
+    /// A value with everything it refers to in place of the references.
+    func inlined(_ item: Any, _ depth: Int = 0) -> Any {
+        guard depth < 16 else { return NSNull() }
+        switch value(item) {
+        case let items as [Any]: return items.map { inlined($0, depth + 1) }
+        case let items as [String: Any]: return items.mapValues { inlined($0, depth + 1) }
+        case let other: return other ?? NSNull()
+        }
+    }
+
+    /// The same objects, now that their file has another name.
+    func moved(to place: URL) -> PDFObjects {
+        var copy = self
+        if !isMended { copy.file = place }
+        return copy
+    }
 
     /// Parts of the pages can be switched on and off.
     var hasLayers: Bool { catalog["/OCProperties"] != nil }
@@ -173,9 +213,12 @@ struct PDFObjects {
         }
     }
 
+    /// Packs again what is packed already, which takes its time.
+    static let smallest = ["--recompress-flate", "--compression-level=9"]
+
     /// Writes a copy of the file with some objects replaced or added.
     func write(_ changes: [String: Change], to output: URL, with qpdf: QPDF, in folder: URL,
-               options: [String] = ["--recompress-flate", "--compression-level=9"]) throws {
+               options: [String] = []) throws {
         var arguments = [file.path]
         let update = folder.appendingPathComponent("update.json")
         defer { try? FileManager.default.removeItem(at: update) }
@@ -191,13 +234,13 @@ struct PDFObjects {
     // MARK: - Objects of another file
 
     /// Free from here on.
-    private var highestNumber: Int {
+    var highestNumber: Int {
         objects.keys.compactMap { $0.hasPrefix("obj:") ? Int($0.dropFirst(4).prefix { $0 != " " }) : nil }.max() ?? 0
     }
 
-    /// Lays the only thing drawn on each page of `other` over a page of this
-    /// file. What a page draws itself stays as it is, byte for byte.
-    func laying(_ other: PDFObjects, over places: [(page: Int, transform: CGAffineTransform, size: CGSize)], in folder: URL) throws -> [String: Change] {
+    /// The objects of another file under numbers that are free here, and what
+    /// turns a reference of that file into one of this.
+    func taking(_ other: PDFObjects) -> (changes: [String: Change], moved: (Any) -> Any) {
         let free = highestNumber
         func number(_ reference: String) -> Int? { reference.wholeMatch(of: /(\d+) \d+ R/).flatMap { Int($0.1) } }
         func moved(_ item: Any) -> Any {
@@ -208,7 +251,7 @@ struct PDFObjects {
             default: item
             }
         }
-        var changes: [String: Change] = [:], next = free + other.highestNumber
+        var changes: [String: Change] = [:]
         for (key, object) in other.objects {
             guard key.hasPrefix("obj:"), let object = object as? [String: Any], let reference = moved(String(key.dropFirst(4))) as? String else { continue }
             if let stream = object["stream"] as? [String: Any] {
@@ -216,6 +259,27 @@ struct PDFObjects {
                 changes[reference] = .stream(dictionary, data: URL(fileURLWithPath: data))
             } else if let value = object["value"] { changes[reference] = .value(moved(value)) }
         }
+        return (changes, moved)
+    }
+
+    /// What is drawn on each page of `other`, as drawings for this file.
+    func drawings(of other: PDFObjects, _ places: [(transform: CGAffineTransform, size: CGSize)]) throws -> (changes: [String: Change], references: [String]) {
+        var (changes, moved) = taking(other), references: [String] = []
+        guard places.count == other.pages.count else { throw Failure(.toolFailed, "pages of the text layer were lost") }
+        for (place, source) in zip(places, other.pages) {
+            guard let content = other.dictionary(source)?["/Contents"] as? String, let reference = moved(content) as? String, case .stream(_, let data)? = changes[reference] else { throw Failure(.toolFailed, "the text layer has no page") }
+            let (t, size) = (place.transform, place.size)
+            changes[reference] = .stream(["/Type": "/XObject", "/Subtype": "/Form", "/BBox": [0, 0, size.width, size.height],
+                                          "/Matrix": [t.a, t.b, t.c, t.d, t.tx, t.ty], "/Resources": moved(other.resources(ofPage: source))], data: data)
+            references.append(reference)
+        }
+        return (changes, references)
+    }
+
+    /// Lays the only thing drawn on each page of `other` over a page of this
+    /// file. What a page draws itself stays as it is, byte for byte.
+    func laying(_ other: PDFObjects, over places: [(page: Int, transform: CGAffineTransform, size: CGSize)], in folder: URL) throws -> [String: Change] {
+        var (changes, references) = try drawings(of: other, places.map { ($0.transform, $0.size) }), next = highestNumber + other.highestNumber
         func add(_ words: String) throws -> String {
             next += 1
             let file = folder.appendingPathComponent("words-\(next)")
@@ -224,13 +288,8 @@ struct PDFObjects {
             return "\(next) 0 R"
         }
         let before = try add("q\n")
-        for (place, source) in zip(places, other.pages) {
-            guard pages.indices.contains(place.page), var page = dictionary(pages[place.page]), let drawn = other.dictionary(source),
-                  let content = drawn["/Contents"] as? String, let reference = moved(content) as? String, case .stream(_, let data)? = changes[reference]
-            else { throw Failure(.toolFailed, "the text layer has no page") }
-            let (t, size) = (place.transform, place.size)
-            changes[reference] = .stream(["/Type": "/XObject", "/Subtype": "/Form", "/BBox": [0, 0, size.width, size.height],
-                                          "/Matrix": [t.a, t.b, t.c, t.d, t.tx, t.ty], "/Resources": moved(other.resources(ofPage: source))], data: data)
+        for (place, reference) in zip(places, references) {
+            guard pages.indices.contains(place.page), var page = dictionary(pages[place.page]) else { throw Failure(.toolFailed, "the text layer has no page") }
             var resources = resources(ofPage: pages[place.page]), drawings = dictionary(resources["/XObject"]) ?? [:], name = "/Words"
             while drawings[name] != nil { name += "x" }
             drawings[name] = reference

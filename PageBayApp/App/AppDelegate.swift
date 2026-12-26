@@ -45,12 +45,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let isWorking = !WorkQueue.shared.open.isEmpty, bundle = AppLocale.bundle
-        guard isWorking || PageTable.shared.hasUnsavedOrder || PageTable.pictures.hasUnsavedOrder else { return .terminateNow }
+        let hasOrder = PageTable.shared.hasUnsavedOrder || PageTable.pictures.hasUnsavedOrder, hasWords = FormFilling.shared.isUnsaved || TextEditing.shared.isUnsaved
+        guard isWorking || hasOrder || hasWords else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = isWorking ? String(localized: "PageBay is still working", bundle: bundle)
-            : String(localized: "The new order of the pages is not saved", bundle: bundle)
+            : hasWords ? String(localized: "What you wrote is not saved", bundle: bundle) : String(localized: "The new order of the pages is not saved", bundle: bundle)
         alert.informativeText = isWorking ? String(localized: "Quitting stops the work. The originals stay as they are, and files already finished are kept.", bundle: bundle)
-            : String(localized: "Quitting forgets the order. The originals stay as they are.", bundle: bundle)
+            : hasWords ? String(localized: "Quitting forgets it. The originals stay as they are.", bundle: bundle) : String(localized: "Quitting forgets the order. The originals stay as they are.", bundle: bundle)
         alert.addButton(withTitle: isWorking ? String(localized: "Keep Working", bundle: bundle) : String(localized: "Cancel", bundle: bundle))
         alert.addButton(withTitle: String(localized: "Quit", bundle: bundle))
         if alert.runModal() == .alertSecondButtonReturn { return .terminateNow }

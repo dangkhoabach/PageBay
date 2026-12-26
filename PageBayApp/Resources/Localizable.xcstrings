@@ -79,6 +79,34 @@
         }
       }
     },
+    "%lld changes" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld chỗ sửa"
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld change"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld changes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld files" : {
       "localizations" : {
         "vi" : {
@@ -211,6 +239,26 @@
         }
       }
     },
+    "%lld of %lld" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld/%lld"
+          }
+        }
+      }
+    },
+    "%lld of %lld characters" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld/%lld ký tự"
+          }
+        }
+      }
+    },
     "%lld of %lld files" : {
       "localizations" : {
         "vi" : {
@@ -282,6 +330,34 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld pages"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld pages are read first" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld trang được đọc chữ trước"
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld page is read first"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pages are read first"
                 }
               }
             }
@@ -429,6 +505,34 @@
         }
       }
     },
+    "%lld required boxes are empty" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ô bắt buộc còn trống"
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld required box is empty"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld required boxes are empty"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "200 dpi is sharp on a screen, 300 dpi in print. JPEG is smaller, PNG keeps every pixel." : {
       "localizations" : {
         "vi" : {
@@ -445,6 +549,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mỗi tệp gồm vài trang"
+          }
+        }
+      }
+    },
+    "A form for Adobe Acrobat only" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biểu mẫu chỉ dùng được trong Adobe Acrobat"
           }
         }
       }
@@ -605,12 +719,32 @@
         }
       }
     },
+    "Alignment" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Căn lề"
+          }
+        }
+      }
+    },
     "Already small" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đã gọn sẵn"
+          }
+        }
+      }
+    },
+    "Also for papers with lines to fill in that are not real form boxes." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dùng cả cho giấy tờ chỉ có dòng kẻ, không có ô điền thật."
           }
         }
       }
@@ -672,6 +806,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "đã sắp"
+          }
+        }
+      }
+    },
+    "As if they had been printed: no boxes are left to fill in." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Như đã in ra: không còn ô để điền nữa."
           }
         }
       }
@@ -825,6 +969,26 @@
         }
       }
     },
+    "Bold" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đậm"
+          }
+        }
+      }
+    },
+    "Both edges" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đều hai bên"
+          }
+        }
+      }
+    },
     "Bottom centre" : {
       "localizations" : {
         "vi" : {
@@ -865,12 +1029,42 @@
         }
       }
     },
+    "boxes filled in" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ô đã điền"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Huỷ"
+          }
+        }
+      }
+    },
+    "Centre" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giữa"
+          }
+        }
+      }
+    },
+    "Changed pages" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trang đã sửa"
           }
         }
       }
@@ -976,6 +1170,26 @@
         }
       }
     },
+    "Click a paragraph and type. The new words take the fonts of the document, and the rest of the page stays as it was." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bấm vào một đoạn rồi gõ. Chữ mới theo đúng phông của tài liệu, phần còn lại của trang giữ nguyên."
+          }
+        }
+      }
+    },
+    "Click a paragraph to change it" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bấm vào đoạn cần sửa"
+          }
+        }
+      }
+    },
     "Close" : {
       "localizations" : {
         "vi" : {
@@ -1064,6 +1278,34 @@
         }
       }
     },
+    "Convert %lld Files to Word" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chuyển %lld tệp sang Word"
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Convert %lld File to Word"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Convert %lld Files to Word"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Convert ${files} to PDF/A" : {
       "localizations" : {
         "vi" : {
@@ -1074,12 +1316,42 @@
         }
       }
     },
+    "Convert ${files} to Word" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chuyển ${files} sang Word"
+          }
+        }
+      }
+    },
+    "Convert PDFs to Word" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chuyển PDF sang Word"
+          }
+        }
+      }
+    },
     "Convert to PDF/A" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chuyển sang PDF/A"
+          }
+        }
+      }
+    },
+    "Convert to Word" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chuyển sang Word"
           }
         }
       }
@@ -1120,6 +1392,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ngày tạo, ngày sửa"
+          }
+        }
+      }
+    },
+    "Delete Paragraph" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xoá đoạn"
           }
         }
       }
@@ -1180,6 +1462,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kéo tới đúng chỗ trên trang. Phím mũi tên dời từng chút."
+          }
+        }
+      }
+    },
+    "Drag it to move it. A click beside it or Esc puts the new words on the page, and ⌘Z takes them back." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kéo để dời đoạn đi chỗ khác. Bấm ra ngoài hoặc nhấn Esc là chữ mới nằm vào trang, ⌘Z để lấy lại chữ cũ."
           }
         }
       }
@@ -1250,6 +1542,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mỗi tệp gốc vào Thùng rác khi bản mới đã nằm đúng chỗ. Bạn lấy lại được cho tới khi dọn Thùng rác."
+          }
+        }
+      }
+    },
+    "Edit text" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sửa chữ"
+          }
+        }
+      }
+    },
+    "edited" : {
+      "comment" : "File name: Contract (edited).pdf",
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "đã sửa"
           }
         }
       }
@@ -1372,6 +1685,57 @@
         }
       }
     },
+    "Fill in forms" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Điền biểu mẫu"
+          }
+        }
+      }
+    },
+    "Fill in forms on the page itself, with every Vietnamese accent. The original stays empty." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Điền ngay trên trang, đủ dấu tiếng Việt. Tệp gốc vẫn để trống."
+          }
+        }
+      }
+    },
+    "filled in" : {
+      "comment" : "File name: Contract (filled in).pdf",
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "đã điền"
+          }
+        }
+      }
+    },
+    "Filled in, and the answers are part of the page" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã điền, chữ đã thành một phần của trang"
+          }
+        }
+      }
+    },
+    "Filled in, and the boxes can still be changed" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đã điền, các ô vẫn sửa tiếp được"
+          }
+        }
+      }
+    },
     "Finished" : {
       "localizations" : {
         "vi" : {
@@ -1433,6 +1797,16 @@
         }
       }
     },
+    "Font" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phông chữ"
+          }
+        }
+      }
+    },
     "For compressing, reading, unlocking and cleaning. The original goes to the Trash once the new file is complete. A signed or marked-up original is worth keeping." : {
       "localizations" : {
         "vi" : {
@@ -1459,6 +1833,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cho bản scan chỉ có chữ"
+          }
+        }
+      }
+    },
+    "For the words you select, or for the whole paragraph when none are." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Áp dụng cho chữ đang bôi chọn, hoặc cả đoạn nếu chưa bôi gì."
           }
         }
       }
@@ -1681,12 +2065,32 @@
         }
       }
     },
+    "It is made with an old technique that no other program shows. Print it to a PDF in Acrobat, then write on that." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biểu mẫu làm theo kỹ thuật cũ mà phần mềm khác không hiện được. Hãy in ra PDF bằng Acrobat rồi viết lên bản đó."
+          }
+        }
+      }
+    },
     "It needs a password before anything can be done with it." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cần nhập mật khẩu thì mới làm gì được với tệp này."
+          }
+        }
+      }
+    },
+    "Italic" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nghiêng"
           }
         }
       }
@@ -1761,6 +2165,16 @@
         }
       }
     },
+    "Larger" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phóng to"
+          }
+        }
+      }
+    },
     "Larger Pages" : {
       "localizations" : {
         "vi" : {
@@ -1781,12 +2195,32 @@
         }
       }
     },
+    "Leave Empty" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Để trống"
+          }
+        }
+      }
+    },
     "Leave its paper behind" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bỏ nền giấy"
+          }
+        }
+      }
+    },
+    "Left" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trái"
           }
         }
       }
@@ -2080,6 +2514,16 @@
         }
       }
     },
+    "Make the answers part of the page" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gắn chữ đã điền vào trang"
+          }
+        }
+      }
+    },
     "Make the Marked File" : {
       "localizations" : {
         "vi" : {
@@ -2255,6 +2699,16 @@
         }
       }
     },
+    "Move the Rest Down" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đẩy phần dưới xuống"
+          }
+        }
+      }
+    },
     "Move Towards the End" : {
       "localizations" : {
         "vi" : {
@@ -2315,6 +2769,26 @@
         }
       }
     },
+    "New text where I click" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bấm đâu viết chữ mới ở đó"
+          }
+        }
+      }
+    },
+    "Next Empty Box" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ô trống kế tiếp"
+          }
+        }
+      }
+    },
     "Next Page" : {
       "localizations" : {
         "vi" : {
@@ -2351,6 +2825,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Không"
+          }
+        }
+      }
+    },
+    "No boxes to fill in" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không có ô nào để điền"
           }
         }
       }
@@ -2551,6 +3035,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đặt ở"
+          }
+        }
+      }
+    },
+    "On a scan, the old words are covered with the colour of the paper and the new ones written over them." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Với bản scan, chữ cũ được phủ bằng màu giấy rồi viết chữ mới lên trên."
           }
         }
       }
@@ -2817,6 +3311,26 @@
         }
       }
     },
+    "Paragraphs, tables, headers and footnotes become those of a Word document. Scans are read first, in Vietnamese and in English." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đoạn văn, bảng, đầu trang và chú thích thành đúng loại trong Word. Bản scan được đọc chữ trước, cả tiếng Việt lẫn tiếng Anh."
+          }
+        }
+      }
+    },
+    "Paragraphs, tables, headers and footnotes stay what they are. The lines may break a little differently than in the PDF." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đoạn văn, bảng, đầu trang và chú thích vẫn đúng loại. Chỗ xuống dòng có thể hơi khác bản PDF."
+          }
+        }
+      }
+    },
     "parts" : {
       "comment" : "Folder name: Contract (parts)",
       "localizations" : {
@@ -2847,6 +3361,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "PDF sang ảnh"
+          }
+        }
+      }
+    },
+    "PDF to Word" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF sang Word"
           }
         }
       }
@@ -3081,6 +3605,16 @@
         }
       }
     },
+    "Quitting forgets it. The originals stay as they are." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thoát thì mất phần vừa viết. Tệp gốc vẫn nguyên vẹn."
+          }
+        }
+      }
+    },
     "Quitting forgets the order. The originals stay as they are." : {
       "localizations" : {
         "vi" : {
@@ -3177,6 +3711,16 @@
         }
       }
     },
+    "Read the Document" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đọc chữ tài liệu"
+          }
+        }
+      }
+    },
     "Read the text" : {
       "localizations" : {
         "vi" : {
@@ -3233,6 +3777,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đọc các trang chỉ là hình, theo ngôn ngữ đã chọn trong PageBay, rồi thêm phần chữ vào."
+          }
+        }
+      }
+    },
+    "Ready for Word, Pages and Google Docs" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mở được bằng Word, Pages và Google Docs"
           }
         }
       }
@@ -3347,12 +3901,88 @@
         }
       }
     },
+    "Required" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bắt buộc điền"
+          }
+        }
+      }
+    },
     "Results" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tệp kết quả"
+          }
+        }
+      }
+    },
+    "Right" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phải"
+          }
+        }
+      }
+    },
+    "Save %lld Changed Files" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lưu %lld tệp đã sửa"
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Save %lld Changed File"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Save %lld Changed Files"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Save %lld Forms" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lưu %lld biểu mẫu"
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Save %lld Form"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Save %lld Forms"
+                }
+              }
+            }
           }
         }
       }
@@ -3373,6 +4003,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lưu thành .txt"
+          }
+        }
+      }
+    },
+    "Save the Changed File" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lưu tệp đã sửa"
+          }
+        }
+      }
+    },
+    "Save the Form" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lưu biểu mẫu"
           }
         }
       }
@@ -3579,6 +4229,16 @@
         }
       }
     },
+    "Smaller" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thu nhỏ"
+          }
+        }
+      }
+    },
     "Smaller Pages" : {
       "localizations" : {
         "vi" : {
@@ -3666,6 +4326,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tách…"
+          }
+        }
+      }
+    },
+    "Start Over" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Điền lại từ đầu"
           }
         }
       }
@@ -3760,6 +4430,16 @@
         }
       }
     },
+    "Tab goes to the next box, Space sets a tick." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phím Tab sang ô kế tiếp, phím cách để đánh dấu."
+          }
+        }
+      }
+    },
     "Take off the list" : {
       "localizations" : {
         "vi" : {
@@ -3840,6 +4520,16 @@
         }
       }
     },
+    "Takes away what you wrote in this file" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bỏ hết phần vừa điền trong tệp này"
+          }
+        }
+      }
+    },
     "Takes out the author, the program, the dates and the hidden description." : {
       "localizations" : {
         "vi" : {
@@ -3871,6 +4561,16 @@
         }
       }
     },
+    "Text of the page" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chữ trên trang"
+          }
+        }
+      }
+    },
     "Text to a file" : {
       "localizations" : {
         "vi" : {
@@ -3887,6 +4587,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Đó không phải mật khẩu của tệp này."
+          }
+        }
+      }
+    },
+    "The boxes stay boxes, so it can be filled in further." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ô vẫn là ô, sau này điền tiếp được."
           }
         }
       }
@@ -3917,6 +4627,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tệp không còn hoặc không được phép đọc. Kiểm tra xem ổ đĩa còn cắm không."
+          }
+        }
+      }
+    },
+    "The font %@ is not on this Mac, so the paragraph is written in %@ now." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Máy này không có phông %@ nên đoạn này viết bằng %@."
           }
         }
       }
@@ -3961,6 +4681,36 @@
         }
       }
     },
+    "The new words are on the pages" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chữ mới đã nằm trên trang"
+          }
+        }
+      }
+    },
+    "The new words run into others. Drag the paragraph elsewhere, make it shorter or the letters smaller." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chữ mới đè lên chữ khác. Hãy dời đoạn, viết ngắn lại hoặc giảm cỡ chữ."
+          }
+        }
+      }
+    },
+    "The new words run into what stands below them." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chữ mới đè lên phần bên dưới."
+          }
+        }
+      }
+    },
     "The notes are part of the pages now" : {
       "localizations" : {
         "vi" : {
@@ -3981,6 +4731,16 @@
         }
       }
     },
+    "The page with its boxes to fill in" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trang với các ô để điền"
+          }
+        }
+      }
+    },
     "The page with its marks" : {
       "localizations" : {
         "vi" : {
@@ -3991,12 +4751,32 @@
         }
       }
     },
+    "The page. Click a paragraph to change it." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trang đang mở. Bấm vào một đoạn để sửa."
+          }
+        }
+      }
+    },
     "The page. Draw a box over what has to go." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trang tài liệu. Vẽ ô lên phần cần che."
+          }
+        }
+      }
+    },
+    "The pages are empty, so no new file was made" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trang trống nên không tạo tệp mới"
           }
         }
       }
@@ -4027,6 +4807,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hai ô chưa giống nhau."
+          }
+        }
+      }
+    },
+    "The words" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kiểu chữ"
           }
         }
       }
@@ -4111,12 +4901,32 @@
         }
       }
     },
+    "This document only looks like a form. On the page Edit text you can write anywhere on it." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tài liệu này chỉ trông giống biểu mẫu. Ở trang Sửa chữ, bạn viết được vào bất cứ chỗ nào."
+          }
+        }
+      }
+    },
     "This folder is watched already." : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Thư mục này đang được theo dõi rồi."
+          }
+        }
+      }
+    },
+    "This form works out some boxes from others. PageBay does not, so fill those in yourself." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biểu mẫu này có ô tự tính từ ô khác. PageBay không tính hộ, bạn điền các ô đó nhé."
           }
         }
       }
@@ -4141,6 +4951,16 @@
         }
       }
     },
+    "This page is a picture without words. Let PageBay read it first, then its paragraphs can be changed." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trang này là hình, chưa có chữ. Cho PageBay đọc chữ trước, rồi sửa được từng đoạn."
+          }
+        }
+      }
+    },
     "This picture could not be opened." : {
       "localizations" : {
         "vi" : {
@@ -4157,6 +4977,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tiêu đề"
+          }
+        }
+      }
+    },
+    "to go on writing in Word" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "để viết tiếp trong Word"
           }
         }
       }
@@ -4258,6 +5088,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gõ số trang cho mỗi tệp."
+          }
+        }
+      }
+    },
+    "Underline" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gạch chân"
           }
         }
       }
@@ -4421,12 +5261,32 @@
         }
       }
     },
+    "What you wrote is not saved" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phần vừa viết chưa được lưu"
+          }
+        }
+      }
+    },
     "Wide" : {
       "localizations" : {
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rộng"
+          }
+        }
+      }
+    },
+    "Word documents with the paragraphs, tables and pictures of the pages. Pages that are only pictures are read first." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tệp Word có đủ đoạn văn, bảng và hình của các trang. Trang chỉ là hình được đọc chữ trước."
           }
         }
       }
@@ -4457,6 +5317,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Viết ${words} lên ${files}"
+          }
+        }
+      }
+    },
+    "Write on the Page" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viết lên trang"
+          }
+        }
+      }
+    },
+    "Write Something Else…" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ghi nội dung khác…"
           }
         }
       }
