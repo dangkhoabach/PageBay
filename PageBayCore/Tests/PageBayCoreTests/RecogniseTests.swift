@@ -6,7 +6,10 @@ import Testing
 @testable import PageBayCore
 
 /// Serialized: two first recognitions at once upset the system's model store.
-@Suite(.serialized) struct RecogniseTests {
+/// On the main thread, as in the helper, here and wherever a test recognises
+/// text: the system does part of that work on Swift's own threads and waits for
+/// it. A Mac with few cores has few of them, and tests that wait there take all.
+@Suite(.serialized) @MainActor struct RecogniseTests {
     let samples = Samples()
 
     private func recognise(_ file: URL, password: String? = nil) throws -> Outcome {

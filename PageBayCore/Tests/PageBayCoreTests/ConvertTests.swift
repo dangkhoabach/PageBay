@@ -21,7 +21,7 @@ import Testing
     }
 
     /// Lines of a scan that was read come out one below the other.
-    @Test func aScanThatWasReadGivesItsLines() throws {
+    @Test @MainActor func aScanThatWasReadGivesItsLines() throws {
         let read = try run(samples.scan("s.pdf").path, .recognise(languages: ["vi-VT", "en-US"], fixTones: true))[0]
         let lines = try String(contentsOfFile: run(read, .extractText)[0], encoding: .utf8).split(separator: "\n").map(String.init)
         #expect(lines.count == 7 && lines[1] == Samples.sentences[0], "\(lines)")
@@ -83,7 +83,7 @@ import Testing
         #expect(PDFDocument(url: URL(fileURLWithPath: result))?.isEncrypted == false && pageText(result).contains(Samples.sentences[0]))
     }
 
-    @Test func aScanThatWasReadStaysSearchableAndAsLight() throws {
+    @Test @MainActor func aScanThatWasReadStaysSearchableAndAsLight() throws {
         let read = try run(samples.scan("s.pdf", pages: 3).path, .recognise(languages: ["vi-VT"], fixTones: true))[0], result = try run(read, .archive)[0]
         #expect(pageText(result, 3).contains(Samples.sentences[1]))
         #expect(Double(fileSize(URL(fileURLWithPath: result))) < Double(fileSize(URL(fileURLWithPath: read))) * 1.1)

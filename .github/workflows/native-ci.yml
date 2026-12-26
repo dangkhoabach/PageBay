@@ -27,6 +27,8 @@ on:
 jobs:
   build-and-test:
     runs-on: macos-latest
+    # Seven minutes are normal. A test that hangs would hold on for six hours.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 

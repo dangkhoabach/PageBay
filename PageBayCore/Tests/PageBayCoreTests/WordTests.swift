@@ -5,7 +5,7 @@ import Testing
 @testable import PageBayCore
 
 /// Some read scans: like RecogniseTests, one after the other.
-@Suite(.serialized) struct WordTests {
+@Suite(.serialized) @MainActor struct WordTests {
     private let samples = Samples()
 
     private func convert(_ file: URL, languages: [String] = []) throws -> URL {

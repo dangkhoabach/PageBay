@@ -58,7 +58,7 @@ import Testing
         #expect(drawn.ink(CGRect(x: 0, y: 0.7, width: 0.5, height: 0.15)) > 0.01 && drawn.ink(CGRect(x: 0, y: 0.45, width: 0.45, height: 0.15)) == 0)
     }
 
-    @Test func theRestOfThePageCanStillBeSearched() throws {
+    @Test @MainActor func theRestOfThePageCanStillBeSearched() throws {
         let file = samples.text("a.pdf", pages: 3, title: "Hidden")
         // The first line, which starts with the title.
         let line = CGRect(x: 0.08, y: 755 / 842, width: 0.5, height: 18 / 842)
@@ -82,7 +82,7 @@ import Testing
         }
     }
 
-    @Test func everyPlaceOfAWordIsFoundAndCovered() throws {
+    @Test @MainActor func everyPlaceOfAWordIsFoundAndCovered() throws {
         let file = samples.text("a.pdf", pages: 3, title: "Nguyễn Hà"), runner = samples.runner()
         func find(_ words: String) throws -> [Redaction] { try runner.run(Job(sources: [Source(path: file.path)], action: .find(words))).found ?? [] }
         // However the accents are written, and in any case.
