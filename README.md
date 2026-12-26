@@ -1,6 +1,6 @@
 # PageBay
 
-![Choosing between four levels of compression: each page is a bar that shows what it weighs now and what will be left, then three files are made smaller](docs/screenshots/compress-levels.webp)
+![Reading a plan with notes in it, choosing a picture on a page, making a form of a paper form, checking a signature, compressing and converting to Word](docs/screenshots/tour.webp)
 
 A native macOS app (Swift, SwiftUI and AppKit) for the everyday work with PDF files: read them and
 write notes in them, put pages together and take them apart, change their text and pictures, fill in
@@ -9,7 +9,7 @@ documents and Excel sheets, turn pictures into PDFs and back, number and stamp p
 a certificate and check who signed, black out what others should not read, set passwords and take
 out personal details. Everything happens on your Mac, and your originals stay as they are.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/pages-dark.webp"><img src="docs/screenshots/pages-light.webp" alt="Pages: eighteen pages from three files laid out as sheets of paper, three of them chosen"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/read-dark.webp"><img src="docs/screenshots/read-light.webp" alt="Read a PDF: a page with a highlighted sentence, words written on a picture and an oval around a house, with all notes listed beside it"></picture>
 
 ## What it does
 
@@ -95,15 +95,24 @@ It runs in English and Vietnamese, light and dark.
 
 <table>
   <tr>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/pages-dark.webp"><img src="docs/screenshots/pages-light.webp" alt="Pages: seventeen pages from four files laid out as sheets of paper, three of them chosen"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/edit-dark.webp"><img src="docs/screenshots/edit-light.webp" alt="Edit text: a picture chosen on the page, with its handles, and find and replace beside it"></picture></td>
+  </tr>
+  <tr>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/forms-dark.webp"><img src="docs/screenshots/forms-light.webp" alt="Forms: twenty-two boxes found on a paper form, each named after the words beside it"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/sign-dark.webp"><img src="docs/screenshots/sign-light.webp" alt="Digital signatures: who signed the document, when, that it was not changed since, and that the certificate was made by the signer"></picture></td>
+  </tr>
+  <tr>
     <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/compress-dark.webp"><img src="docs/screenshots/compress-light.webp" alt="Compress: four levels with their sizes, and what every page of three files weighs before and after"></picture></td>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/text-dark.webp"><img src="docs/screenshots/text-light.webp" alt="Text: pages that had text, pages read just now, and pages that are still only pictures"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/text-dark.webp"><img src="docs/screenshots/text-light.webp" alt="Text: pages that have text already, and pages that are still only pictures"></picture></td>
   </tr>
   <tr>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/pictures-dark.webp"><img src="docs/screenshots/pictures-light.webp" alt="Pictures: six pictures in order, with the paper, the margins and the quality of the PDF"></picture></td>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/protect-dark.webp"><img src="docs/screenshots/protect-light.webp" alt="Protect and clean: set a password, remove one, take out the details, fix notes in place"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/export-dark.webp"><img src="docs/screenshots/export-light.webp" alt="Word, Excel, web: two files, one of them a scan that is read first"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/black-dark.webp"><img src="docs/screenshots/black-light.webp" alt="Black out: a name, a telephone number and an address covered in an agreement"></picture></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/queue-dark.webp"><img src="docs/screenshots/queue-light.webp" width="640" alt="Queue: nine finished jobs, each with its new file and what came of it"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/marks-dark.webp"><img src="docs/screenshots/marks-light.webp" alt="Numbers and marks: page numbers and a slanted watermark, seen on the page before anything is written"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/protect-dark.webp"><img src="docs/screenshots/protect-light.webp" alt="Protect and clean: set or remove a password, write the title and author, take out the details, make it PDF/A"></picture></td>
   </tr>
 </table>
 
