@@ -53,9 +53,12 @@ jobs:
       # Local.xcconfig is gitignored (per-machine signing identity); the
       # example is ad-hoc, which is all a compile check needs.
       - name: Create Local.xcconfig
+        if: ${{ !cancelled() }}
         run: cp Local.xcconfig.example Local.xcconfig
 
+      # Also after a test that failed: one run then tells everything.
       - name: Build PageBayApp
+        if: ${{ !cancelled() }}
         run: |
           xcodebuild -project PageBay.xcodeproj -scheme PageBayApp -configuration Debug build \
             CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
