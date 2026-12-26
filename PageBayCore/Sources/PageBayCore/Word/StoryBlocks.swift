@@ -92,13 +92,17 @@ struct StoryArranger {
             let texts = rows.count == 1 ? first.parts.compactMap { $0.count == 1 ? $0[0].single : nil } : []
             if rows.count == 1, texts.count == first.parts.count { return result.append(.line(texts)) }
             let count = first.parts.count, middles = (0..<count - 1).map { part in (rows.map { $0.ranges[part].right }.max()! + rows.map { $0.ranges[part + 1].left }.min()!) / 2 }
-            let edges = [min(left, first.ranges[0].left)] + middles + [max(right, rows.map { $0.ranges[count - 1].right }.max()!)]
+            let edges = [min(left, first.ranges[0].left)] + middles + [max(right, rows.map { $0.ranges[count - 1].right }.max()! + 8)]
             result.append(.beside(rows: rows.map { row in row.parts.indices.map { blocks(of: row.parts[$0], left: edges[$0], right: edges[$0 + 1]) } }, edges: edges, frame: rows.map(\.frame).reduce(.null) { $0.union($1) }))
         }
         for band in bands {
             var parts: [(units: [Unit], left: Double, right: Double)] = []
             for unit in band.units.sorted(by: { $0.frame.minX < $1.frame.minX }) {
                 if let last = parts.last, unit.frame.minX < last.right + 2 { parts[parts.count - 1] = (last.units + [unit], last.left, max(last.right, unit.frame.maxX)) } else { parts.append(([unit], unit.frame.minX, unit.frame.maxX)) }
+            }
+            if let row = under(rows, parts, band.frame) {
+                rows[rows.count - 1] = row
+                continue
             }
             guard parts.count > 1 else {
                 flush()
@@ -135,6 +139,24 @@ struct StoryArranger {
         }
         flush()
         return result
+    }
+
+    /// What stands below one side only of things side by side, as the lines of
+    /// a letterhead and of a signature do.
+    private func under(_ rows: [Row], _ parts: [(units: [Unit], left: Double, right: Double)], _ frame: CGRect) -> Row? {
+        guard var row = rows.last, rows[0].parts.count == 2, parts.count != 2, row.frame.minY - frame.maxY < (parts.count == 1 ? 14 : 24) else { return nil }
+        let columns = (0..<2).map { side in (left: rows.map { $0.ranges[side].left }.min()!, right: rows.map { $0.ranges[side].right }.max()!) }
+        let isBlock = rows.count > 1 || rows[0].parts.contains { $0.reduce(0) { $0 + $1.lines } > 1 }
+        row.frame = row.frame.union(frame)
+        for part in parts {
+            let side = part.right < columns[1].left - 3 && part.left < columns[0].right ? 0 : part.left > columns[0].right + 3 && part.right > columns[1].left ? 1 : nil
+            guard let side else { return nil }
+            let isCentred = abs(part.left + part.right - columns[side].left - columns[side].right) < 12, isAligned = abs(part.left - columns[side].left) < 3
+            guard isCentred || isBlock && (isAligned || parts.count > 1) else { return nil }
+            row.parts[side] += part.units
+            row.ranges[side] = (min(row.ranges[side].left, part.left), max(row.ranges[side].right, part.right))
+        }
+        return row
     }
 
     private static func block(_ item: StoryItem) -> StoryBlock {

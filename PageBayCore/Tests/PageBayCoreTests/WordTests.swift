@@ -61,6 +61,63 @@ import Testing
         #expect(words.components(separatedBy: "độc lập, tự do, hạnh phúc").count == 4)
     }
 
+    /// Its two sides are cells of one row, however close they stand.
+    @Test func aLetterheadStandsInTwoColumns() throws {
+        let file = samples.page("letter.pdf") { context in
+            Samples.write("BỘ VĂN HÓA, THỂ THAO VÀ DU LỊCH", 40, 770, "TimesNewRomanPS-BoldMT", 12, in: context)
+            Samples.write("CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", 269, 770, "TimesNewRomanPS-BoldMT", 12, in: context)
+            Samples.write("Độc lập - Tự do - Hạnh phúc", 314, 754, "TimesNewRomanPS-BoldMT", 13, in: context)
+            Samples.write("Số: 29/2026/TT-BVHTTDL", 75, 728, in: context)
+            Samples.write("Hà Nội, ngày 09 tháng 12 năm 2026", 295, 728, "TimesNewRomanPS-ItalicMT", in: context)
+            Samples.write("Căn cứ Nghị định số 298/2026/NĐ-CP ngày 27 tháng 7 năm 2026 của Chính phủ;", 72, 680, in: context)
+        }
+        let text = try NSAttributedString(url: convert(file), options: [.documentType: NSAttributedString.DocumentType.officeOpenXML], documentAttributes: nil)
+        func column(_ words: String) -> Int? {
+            let place = (text.string as NSString).range(of: words).location
+            return place == NSNotFound ? nil : ((text.attribute(.paragraphStyle, at: place, effectiveRange: nil) as? NSParagraphStyle)?.textBlocks.first as? NSTextTableBlock)?.startingColumn
+        }
+        #expect(["BỘ VĂN HÓA", "Số: 29"].allSatisfy { column($0) == 0 } && ["CỘNG HÒA", "Độc lập", "Hà Nội"].allSatisfy { column($0) == 1 } && column("Căn cứ") == nil, "\(text.string)")
+    }
+
+    /// An upright page and then wide ones, over which a table goes on.
+    @Test func aRowThatThePageCutIsOneAgain() throws {
+        let file = samples.url("wide.pdf"), context = CGContext(file as CFURL, mediaBox: nil, nil)!
+        for page in 0..<4 {
+            var box = page == 0 ? CGRect(x: 0, y: 0, width: 595, height: 842) : CGRect(x: 0, y: 0, width: 842, height: 595)
+            context.beginPage(mediaBox: &box)
+            if page == 0 { Samples.write("Ban hành kèm theo Thông tư này danh mục hàng hóa.", 72, 700, in: context) }
+            if page > 1 { Samples.write("\(page)", 420, 565, in: context) }
+            let rows = [[], [["STT", "Mô tả hàng hóa"], ["1", "Được thiết kế để hoạt động ở mức gia tốc nhỏ hơn"]], [["", "hoặc bằng 15 g và có một trong các thông số sau."], ["2", "Con quay hồi chuyển."]], [["3", "Máy theo dõi sao."]]][page]
+            if !rows.isEmpty { Samples.table(rows, widths: [60, 330], height: 200, at: CGPoint(x: 90, y: 530), in: context) }
+            context.endPage()
+        }
+        context.closePDF()
+        let word = try convert(file), body = try part("word/document.xml", of: word), header = try part("word/header1.xml", of: word)
+        #expect(body.contains("hoạt động ở mức gia tốc nhỏ hơn hoặc bằng 15 g và có một"))
+        #expect(body.components(separatedBy: "<w:tr>").count == 5 && !body.contains("<w:cantSplit/>"))
+        #expect(header.contains(" PAGE ") && body.components(separatedBy: "<w:titlePg/>").count == 3)
+        // Measured on the pages that have it, not from the top of a taller one.
+        for distance in body.matches(of: /w:header="(\d+)"/) { #expect(Int(distance.1)! < 800) }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aPageWithoutASizeEndsToo() throws {
+        let file = samples.raw("empty.pdf", ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R 6 0 R]/Count 2>>", "<</Type/Page/Parent 2 0 R/MediaBox[0 0 0 0]/Contents 4 0 R/Resources<</Font<</F 5 0 R>>>>>>",
+                                             Samples.stream("", "BT /F 12 Tf 72 700 Td (Hello there) Tj ET"), "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>", "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F 5 0 R>>>>>>"])
+        #expect(try part("word/document.xml", of: convert(file)).contains("Hello there"))
+    }
+
+    /// Letters below each other are no line of a table, the sides of cells are.
+    @Test func aShortStrokeAloneIsNoLine() throws {
+        let file = samples.page("strokes.pdf", isScan: true) { context in
+            context.setLineWidth(1)
+            context.strokeLineSegments(between: [CGPoint(x: 500, y: 700), CGPoint(x: 500, y: 718)])
+            Samples.table([["1", "2"], ["3", "4"]], widths: [100, 100], at: CGPoint(x: 72, y: 500), in: context)
+        }
+        let page = CGPDFDocument(file as CFURL)!.page(at: 1)!, picture = try #require(ScanPicture(page, size: CGSize(width: 595, height: 842), transform: .identity))
+        let uprights = picture.rules.filter { abs($0.start.x - $0.end.x) < 1 }.map { Int($0.start.x.rounded()) }
+        #expect(uprights.count == 3 && !uprights.contains { $0 > 400 }, "\(uprights)")
+    }
+
     @Test func signsWithAMeaningInXMLAreKept() throws {
         let file = samples.page("signs.pdf") { Samples.write("A < B & C > D \"quoted\" & 'so'", 72, 700, in: $0) }
         let text = try NSAttributedString(url: convert(file), options: [.documentType: NSAttributedString.DocumentType.officeOpenXML], documentAttributes: nil).string

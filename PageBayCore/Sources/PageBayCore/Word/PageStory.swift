@@ -104,15 +104,15 @@ struct PageStory {
         self.isScan = isScan
         links = Self.links(of: source, page.transform)
 
-        var texts = layout.paragraphs.indices.compactMap { index -> StoryItem? in
-            let paragraph = layout.paragraphs[index]
+        var usedRules = Set(layout.underlines.keys)
+        let grids = tables(&usedRules)
+        var texts = layout.paragraphs.flatMap(halves).compactMap { paragraph -> StoryItem? in
             // Words behind a picture of something else say nothing. A mark
             // across the page is not part of its text.
             guard isScan || !paragraph.lines[0].isHidden, Int(paragraph.angle.rounded()) % 90 == 0 else { return nil }
-            return text(paragraph)
+            let cell = isScan ? nil : grids.lazy.flatMap(\.table.cells).first { $0.frame.contains(CGPoint(x: (paragraph.lines[0].left + paragraph.lines[0].right) / 2, y: paragraph.lines[0].base)) }
+            return text(paragraph, in: cell?.frame)
         }
-        var usedRules = Set(layout.underlines.keys)
-        let grids = tables(&usedRules)
         if isScan {
             // A signature is not words, whatever was read from it.
             for item in texts where item.text!.size > layout.scanSize * 1.6 && item.text!.string.count < 13 && item.text!.string.contains(where: \.isLowercase) && item.text!.angle == 0 && !grids.contains(where: { $0.frame.intersects(item.frame) }) {
@@ -182,7 +182,29 @@ struct PageStory {
 
     // MARK: - Text
 
-    private func text(_ paragraph: PageLayout.Paragraph) -> StoryItem? {
+    /// The two names at the head of an official letter may stand no further
+    /// apart than words do.
+    private func halves(of paragraph: PageLayout.Paragraph) -> [PageLayout.Paragraph] {
+        guard paragraph.lines.count == 1, paragraph.angle == 0 else { return [paragraph] }
+        let line = paragraph.lines[0], glyphs = line.glyphs.filter { !page.glyphs[$0].text.allSatisfy(\.isWhitespace) }
+        let words = glyphs.map { page.glyphs[$0].text }.joined().precomposedStringWithCanonicalMapping
+        guard let range = words.firstRange(of: /CỘNG(HÒA|HOÀ)XÃHỘICHỦNGHĨA/), range.lowerBound > words.startIndex else { return [paragraph] }
+        var before = words[..<range.lowerBound].count, start = 0
+        while start < glyphs.count, before > 0 { (before, start) = (before - page.glyphs[glyphs[start]].text.count, start + 1) }
+        guard start > 0, start < glyphs.count, let place = line.glyphs.firstIndex(of: glyphs[start]) else { return [paragraph] }
+        return [(0..<place, line.left, page.glyphs[glyphs[start - 1]].end.x), (place..<line.glyphs.count, page.glyphs[glyphs[start]].origin.x, line.right)].map { range, left, right in
+            var half = paragraph
+            half.lines[0].glyphs = Array(line.glyphs[range])
+            (half.lines[0].left, half.lines[0].right, half.left, half.right, half.indent, half.alignment) = (left, right, left, right, 0, .left)
+            return half
+        }
+    }
+
+    private func text(_ paragraph: PageLayout.Paragraph, in cell: CGRect?) -> StoryItem? {
+        var paragraph = paragraph
+        // Lines as wide as each other do not tell that they are in the middle;
+        // the cell around them does.
+        if let cell, paragraph.angle == 0, paragraph.lines.allSatisfy({ $0.left - cell.minX > 10 && abs($0.left - cell.minX - cell.maxX + $0.right) < 5 }) { paragraph.alignment = .center }
         var runs: [StoryRun] = []
         let letters = layout.letters(of: paragraph), size = paragraph.lines.map(\.size).sorted()[paragraph.lines.count / 2]
         for (index, letter) in letters.enumerated() where letter.text != "\u{FFFD}" {

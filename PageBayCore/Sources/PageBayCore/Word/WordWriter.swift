@@ -77,6 +77,7 @@ private final class WordWriter {
     private struct Running { var top: [StoryItem] = [], bottom: [StoryItem] = [] }
     /// Where a paragraph stands: the room between two sides.
     private struct Room { var left: Double, right: Double }
+    private struct Margins { var left = 72.0, right = 72.0, top = 72.0, bottom = 72.0 }
 
     private var stories: [PageStory]
     private let media: WordMedia
@@ -88,7 +89,8 @@ private final class WordWriter {
     /// where an annex counts anew.
     private var numbering: [Int?] = []
     private var restarts: Set<Int> = []
-    private var margins = (left: 72.0, right: 72.0, top: 72.0, bottom: 72.0)
+    /// Of each page. Those of one size have the same.
+    private var margins: [Margins] = []
     private var footnotes: [(mark: String, paragraphs: [StoryText], isOwn: Bool)] = []
     private let usual: TextStyle
     private let language: String
@@ -228,15 +230,16 @@ private final class WordWriter {
             if isMirrored { hasEven = true }
         }
         // The first page of many papers has none.
-        isFirstApart = pages.count > 1 && !parts.isEmpty && running[0].top.isEmpty && running[0].bottom.isEmpty && !(running.count > 1 && running[1].top.isEmpty && running[1].bottom.isEmpty)
+        isFirstApart = pages.count > 1 && !parts.isEmpty && isBare(0)
         if hasEven, !parts.contains(where: { $0.isTop && $0.kind == "even" }), let own = parts.first(where: \.isTop) { parts.append(("header2", true, "even", own.content)) }
         return parts
     }()
     private var hasEven = false
     private var isFirstApart = false
+    private func isBare(_ page: Int) -> Bool { running[page].top.isEmpty && running[page].bottom.isEmpty }
 
     private func lines(_ items: [StoryItem], page index: Int) -> String {
-        let room = Room(left: margins.left, right: pages[index].size.width - margins.right), rules = items.filter { if case .rule = $0.content { true } else { false } }
+        let room = Room(left: margins[index].left, right: pages[index].size.width - margins[index].right), rules = items.filter { if case .rule = $0.content { true } else { false } }
         var rows: [[StoryText]] = []
         for text in items.compactMap(\.text).sorted(by: { ($0.firstBase, -$0.inkLeft) > ($1.firstBase, -$1.inkLeft) }) {
             if let last = rows.last, abs(last[0].firstBase - text.firstBase) < 3 { rows[rows.count - 1].append(text) } else { rows.append([text]) }
@@ -267,11 +270,23 @@ private final class WordWriter {
 
     private func measure() {
         func usual(_ values: [Double], _ share: Double) -> Double? { values.isEmpty ? nil : values.sorted()[min(values.count - 1, Int(Double(values.count) * share))] }
-        let filled = pages.filter { !$0.items.isEmpty }, wide = filled.filter { abs($0.size.width - filled[0].size.width) < filled[0].size.width * 0.03 }
-        margins.left = max(18, usual(wide.map { Self.sides(of: $0.items)?.left ?? 72 }, 0.5) ?? 72)
-        margins.right = max(18, usual(wide.map { page in page.size.width - (Self.sides(of: page.items)?.right ?? page.size.width - 72) }, 0.3) ?? 72)
-        margins.top = max(18, usual(wide.map { page in page.size.height - (page.items.map(\.frame.maxY).max() ?? page.size.height - 72) }, 0.3) ?? 72)
-        margins.bottom = max(18, (usual(wide.map { page in (page.items + page.notes).map(\.frame.minY).min() ?? 72 }, 0.2) ?? 72) - 4)
+        margins = pages.map { _ in Margins() }
+        var left = Set(pages.indices)
+        while let first = left.min() {
+            let alike = left.filter { $0 == first || isAlike(pages[$0].size, pages[first].size) }, filled = alike.map { pages[$0] }.filter { !$0.items.isEmpty }
+            left.subtract(alike)
+            var own = Margins()
+            own.left = usual(filled.map { Self.sides(of: $0.items)?.left ?? 72 }, 0.5) ?? 72
+            own.right = usual(filled.map { page in page.size.width - (Self.sides(of: page.items)?.right ?? page.size.width - 72) }, 0.3) ?? 72
+            own.top = usual(filled.map { page in page.size.height - page.items.map(\.frame.maxY).max()! }, 0.3) ?? 72
+            // The page that goes down the furthest shows where text may go,
+            // unless something else stands there.
+            let ends = filled.map { page in (page.items + page.notes).map { Double($0.frame.minY) }.min()! }
+            own.bottom = usual(ends, 0.2).map { max($0 - 20, ends.min()!) - 4 } ?? 72
+            // At most what most of the page is.
+            for side in [\Margins.left, \.right, \.top, \.bottom] { own[keyPath: side] = min(160, max(18, own[keyPath: side])) }
+            for page in alike { margins[page] = own }
+        }
         // How close lines are is only seen where there are some; what stands
         // between single ones is the space after a paragraph.
         var shares: [Double] = []
@@ -292,9 +307,9 @@ private final class WordWriter {
         let share = shares.isEmpty ? 1.2 : shares.sorted()[shares.count / 2]
         for index in pages.indices { each(&pages[index].items) { text in if text.lineCount == 1 { text.leading = min(text.leading, share * text.size) } } }
         for index in pages.indices { each(&pages[index].notes) { text in if text.lineCount == 1 { text.leading = min(text.leading, 1.2 * text.size) } } }
-        // At most what most of the page is.
-        for side in [\(left: Double, right: Double, top: Double, bottom: Double).left, \.right, \.top, \.bottom] { margins[keyPath: side] = min(margins[keyPath: side], 160) }
     }
+
+    private func isAlike(_ one: CGSize, _ two: CGSize) -> Bool { abs(one.width - two.width) <= one.width * 0.03 && abs(one.height - two.height) <= one.height * 0.03 }
 
     /// Where most lines begin and end; a few may reach out further.
     private static func sides(of items: [StoryItem]) -> (left: Double, right: Double)? {
@@ -312,7 +327,7 @@ private final class WordWriter {
 
     /// Pages that are shifted as a whole are measured from their own side.
     private func room(of page: Int) -> Room {
-        let width = pages[page].size.width - margins.left - margins.right
+        let margins = margins[page], width = pages[page].size.width - margins.left - margins.right
         if let (left, right) = Self.sides(of: pages[page].items), abs(right - left - width) < 8, abs(left - margins.left) < 40 { return Room(left: left, right: left + width) }
         return Room(left: margins.left, right: margins.left + width)
     }
@@ -383,7 +398,7 @@ private final class WordWriter {
 
     private func notesPart(_ space: String) -> String {
         var notes = "<w:footnote w:type=\"separator\" w:id=\"-1\"><w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>"
-        let room = Room(left: margins.left, right: pages[0].size.width - margins.right)
+        let room = Room(left: margins[0].left, right: pages[0].size.width - margins[0].right)
         for (index, note) in footnotes.enumerated() where !note.mark.isEmpty {
             let mark = note.isOwn ? "<w:t>\(Self.escaped(note.mark))</w:t>" : "<w:footnoteRef/>"
             let paragraphs = note.paragraphs.enumerated().map { place, text in paragraph(text, in: room, lead: place == 0 ? "<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/><w:sz w:val=\"\(Int(text.size * 2))\"/></w:rPr>\(mark)</w:r><w:r><w:rPr><w:sz w:val=\"\(Int(text.size * 2))\"/></w:rPr><w:t xml:space=\"preserve\"> </w:t></w:r>" : "") }.joined()
@@ -408,31 +423,30 @@ private final class WordWriter {
         // Of the section that is being written.
         let parts = runningParts
         var number = firstNumber.flatMap { $0 == 1 ? nil : $0 }, isApart = isFirstApart
-        func section(_ count: Int, _ size: CGSize, isNewPage: Bool, isLast: Bool = false) -> String {
+        func section(_ count: Int, of page: Int, isNewPage: Bool, isLast: Bool = false) -> String {
             let refs = result.contains("<w:sectPr") ? "" : parts.map { "<w:\($0.isTop ? "header" : "footer")Reference w:type=\"\($0.kind)\" r:id=\"rId_\($0.name)\"/>" }.joined()
             let notes = footnotes.first { !$0.mark.isEmpty && !$0.isOwn }.flatMap { Int($0.mark) }
-            let head = margins.top, foot = margins.bottom
+            let size = pages[page].size, margins = margins[page], alike = pages.indices.filter { isAlike(pages[$0].size, size) }
             defer { (number, isApart) = (nil, false) }
-            let top = running.flatMap(\.top).map(\.frame.maxY).max().map { max(10, size.height - $0) } ?? 36, bottom = running.flatMap(\.bottom).map(\.frame.minY).min().map { max(10, $0) } ?? 36
+            let top = alike.flatMap { page in running[page].top.map { pages[page].size.height - $0.frame.maxY } }.min().map { max(10, $0) } ?? 36, bottom = alike.flatMap { running[$0].bottom }.map(\.frame.minY).min().map { max(10, $0) } ?? 36
             return "<w:sectPr>\(refs)\(notes.map { $0 > 1 ? "<w:footnotePr><w:numStart w:val=\"\($0)\"/></w:footnotePr>" : "" } ?? "")<w:type w:val=\"\(isNewPage ? "nextPage" : "continuous")\"/><w:pgSz w:w=\"\(Self.twips(size.width))\" w:h=\"\(Self.twips(size.height))\"\(size.width > size.height ? " w:orient=\"landscape\"" : "")/>"
-                + "<w:pgMar w:top=\"\(Self.twips(head))\" w:right=\"\(Self.twips(margins.right))\" w:bottom=\"\(Self.twips(foot))\" w:left=\"\(Self.twips(margins.left))\" w:header=\"\(Self.twips(top))\" w:footer=\"\(Self.twips(bottom))\" w:gutter=\"0\"/>"
+                + "<w:pgMar w:top=\"\(Self.twips(margins.top))\" w:right=\"\(Self.twips(margins.right))\" w:bottom=\"\(Self.twips(margins.bottom))\" w:left=\"\(Self.twips(margins.left))\" w:header=\"\(Self.twips(top))\" w:footer=\"\(Self.twips(bottom))\" w:gutter=\"0\"/>"
                 + (number.map { "<w:pgNumType w:start=\"\($0)\"/>" } ?? "") + "<w:cols w:num=\"\(count)\" w:space=\"\(count > 1 ? 360 : 720)\"/>\(isApart ? "<w:titlePg/>" : "")</w:sectPr>"
         }
-        func breakSection(_ count: Int, _ size: CGSize, isNewPage: Bool) { result += "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"20\" w:lineRule=\"exact\"/>\(section(count, size, isNewPage: isNewPage))</w:pPr></w:p>" }
+        func breakSection(_ count: Int, of page: Int, isNewPage: Bool) { result += "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"20\" w:lineRule=\"exact\"/>\(section(count, of: page, isNewPage: isNewPage))</w:pPr></w:p>" }
 
         var sectionStartsPage = true
         for (index, entry) in blocks.enumerated() {
-            let (block, page, startsPage) = entry, size = pages[page].size, room = room(of: page), top = size.height - margins.top
+            let (block, page, startsPage) = entry, size = pages[page].size, margins = margins[page], room = room(of: page), top = size.height - margins.top
             var newPage = false
             if startsPage, let before {
                 if restarts.contains(page) {
-                    breakSection(columns, pages[before].size, isNewPage: sectionStartsPage)
+                    breakSection(columns, of: before, isNewPage: sectionStartsPage)
                     (sectionStartsPage, columns) = (true, 1)
-                    (number, isApart) = (numbering[page].map { $0 + page }, running[page].top.isEmpty && running[page].bottom.isEmpty)
-                } else if abs(size.width - pages[before].size.width) > size.width * 0.03 || abs(size.height - pages[before].size.height) > size.height * 0.03 {
-                    breakSection(columns, pages[before].size, isNewPage: sectionStartsPage)
-                    sectionStartsPage = true
-                    columns = 1
+                    (number, isApart) = (numbering[page].map { $0 + page }, isBare(page))
+                } else if !isAlike(size, pages[before].size) {
+                    breakSection(columns, of: before, isNewPage: sectionStartsPage)
+                    (sectionStartsPage, columns, isApart) = (true, 1, !parts.isEmpty && isBare(page))
                 } else {
                     // A page that ended early did so on purpose.
                     let used = pages[before].items.map(\.frame.minY).min() ?? 0
@@ -442,7 +456,7 @@ private final class WordWriter {
             } else if index == 0 { cursor = top }
             before = page
             if case .columns(let parts, let frame) = block {
-                breakSection(1, size, isNewPage: sectionStartsPage)
+                breakSection(1, of: page, isNewPage: sectionStartsPage)
                 for (number, part) in parts.enumerated() {
                     var place = Double(frame.maxY)
                     let own = room.left + Double(number) * (room.right - room.left) / Double(parts.count)
@@ -450,7 +464,7 @@ private final class WordWriter {
                     if number > 0 { result += "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"20\" w:lineRule=\"exact\"/></w:pPr><w:r><w:br w:type=\"column\"/></w:r></w:p>" }
                     result += write(part, in: side, &place)
                 }
-                breakSection(parts.count, size, isNewPage: false)
+                breakSection(parts.count, of: page, isNewPage: false)
                 (cursor, sectionStartsPage, isAfterTable) = (frame.minY, false, false)
                 continue
             }
@@ -468,7 +482,7 @@ private final class WordWriter {
             (cursor, isAfterTable) = (Double(block.frame.minY), isTable)
         }
         if isAfterTable { result += spacer(1) }
-        return result + section(columns, pages[before ?? 0].size, isNewPage: sectionStartsPage, isLast: true)
+        return result + section(columns, of: before ?? 0, isNewPage: sectionStartsPage, isLast: true)
     }
 
     /// A form or an annex has its own page.
@@ -482,13 +496,13 @@ private final class WordWriter {
     }
 
     /// A paragraph or table that goes on at the top of the next page.
-    private func join(_ above: StoryBlock, _ below: StoryBlock) -> StoryBlock? {
+    private func join(_ above: StoryBlock, _ below: StoryBlock, isInCell: Bool = false) -> StoryBlock? {
         switch (above, below) {
         case (.text(var one), .text(let two)):
             let last = one.string.trimmingCharacters(in: .whitespaces).last ?? ".", next = two.string.first { !$0.isWhitespace }
             let isOpen = ![".", ":", ";", "!", "?", "”", "\""].contains(last)
             guard one.isFull, one.alignment == .justified || one.alignment == .left, two.alignment == .justified || two.alignment == .left, abs(one.size - two.size) < 0.6, two.indent < 3,
-                  PageLayout.marker(in: two.string) == nil, isOpen || next?.isLowercase == true, one.lineCount > 1 || two.lineCount > 1 else { return nil }
+                  PageLayout.marker(in: two.string) == nil, isOpen || next?.isLowercase == true, one.lineCount > 1 || two.lineCount > 1 || isInCell && next?.isLowercase == true else { return nil }
             one.runs[one.runs.count - 1].text += one.string.last == " " || last == "-" ? "" : " "
             if one.runs.last!.style == two.runs[0].style, one.runs.last!.note == nil, two.runs[0].note == nil {
                 one.runs[one.runs.count - 1].text += two.runs[0].text
@@ -506,17 +520,51 @@ private final class WordWriter {
             func words(_ table: StoryTable, _ row: Int) -> [String] { table.cells.filter { $0.row == row }.map { $0.items.compactMap(\.text?.string).joined() } }
             let isRepeated = words(one, 0) == words(two, 0) && words(one, 0).contains { !$0.isEmpty } && two.rows.count > 2, skipped = isRepeated ? 1 : 0
             if isRepeated { one.headRows = 1 }
+            var two = two
             let count = one.rows.count - 1, drop = one.rows.last! - two.rows[skipped]
+            for index in two.cells.indices {
+                two.cells[index].frame.origin.y += drop
+                two.cells[index].items = two.cells[index].items.map { $0.moved(by: drop) }
+            }
+            // A row that was cut by the end of the page is one again.
+            let isCut = goOn(&one, two, row: skipped), kept = skipped + (isCut ? 1 : 0)
+            if isCut { one.rows.removeLast() }
             one.rows += two.rows.dropFirst(1 + skipped).map { $0 + drop }
-            for var cell in two.cells where cell.row >= skipped {
-                cell.row += count - skipped
-                cell.frame.origin.y += drop
-                cell.items = cell.items.map { $0.moved(by: drop) }
+            for var cell in two.cells where cell.row >= kept {
+                cell.row += count - kept
                 one.cells.append(cell)
             }
             return .table(one)
         default: return nil
         }
+    }
+
+    /// Puts what a row says into the last one of the table before, when it
+    /// only ends sentences that were begun there.
+    private func goOn(_ one: inout StoryTable, _ two: StoryTable, row: Int) -> Bool {
+        let last = one.rows.count - 2, above = one.cells.indices.filter { one.cells[$0].row + one.cells[$0].rows - 1 == last }, below = two.cells.filter { $0.row == row }
+        guard above.count == below.count, below.allSatisfy({ $0.rows == 1 }) else { return false }
+        var pairs: [(cell: Int, items: [StoryItem])] = [], isOpen = false, hasEmpty = false
+        for cell in below {
+            guard let index = above.first(where: { one.cells[$0].column == cell.column && one.cells[$0].columns == cell.columns }) else { return false }
+            guard !cell.items.isEmpty else {
+                hasEmpty = hasEmpty || !one.cells[index].items.isEmpty
+                continue
+            }
+            var items = one.cells[index].items, rest = cell.items
+            guard let end = items.indices.min(by: { items[$0].frame.minY < items[$1].frame.minY }) else { return false }
+            if let start = rest.indices.max(by: { rest[$0].frame.maxY < rest[$1].frame.maxY }), case .text(let first) = items[end].content, case .text(let second) = rest[start].content, case .text(var text)? = join(.text(first), .text(second), isInCell: true) {
+                text.firstBase = first.firstBase
+                items[end] = StoryItem(content: .text(text), frame: items[end].frame.union(rest[start].frame))
+                rest.remove(at: start)
+                isOpen = true
+            }
+            pairs.append((index, items + rest))
+        }
+        guard isOpen, hasEmpty else { return false }
+        for index in above { one.cells[index].frame = one.cells[index].frame.union(below.first { $0.column == one.cells[index].column }!.frame) }
+        for pair in pairs { one.cells[pair.cell].items = pair.items }
+        return true
     }
 
     private func write(_ blocks: [StoryBlock], in room: Room, _ cursor: inout Double) -> String {
@@ -583,7 +631,7 @@ private final class WordWriter {
         var result = "<w:tbl><w:tblPr><w:tblW w:w=\"\(widths.reduce(0, +))\" w:type=\"dxa\"/><w:tblInd w:w=\"\(Self.twips(table.columns[0] - room.left))\" w:type=\"dxa\"/><w:tblLayout w:type=\"fixed\"/><w:tblCellMar><w:left w:w=\"\(Self.twips(margin))\" w:type=\"dxa\"/><w:right w:w=\"\(Self.twips(margin))\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr><w:tblGrid>\(widths.map { "<w:gridCol w:w=\"\($0)\"/>" }.joined())</w:tblGrid>"
         for row in 0..<table.rows.count - 1 {
             let height = table.rows[row] - table.rows[row + 1]
-            result += "<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val=\"\(Self.twips(height))\" w:hRule=\"atLeast\"/>\(row < table.headRows ? "<w:tblHeader/>" : "")</w:trPr>"
+            result += "<w:tr><w:trPr>\(row < table.headRows ? "<w:cantSplit/>" : "")<w:trHeight w:val=\"\(Self.twips(height))\" w:hRule=\"atLeast\"/>\(row < table.headRows ? "<w:tblHeader/>" : "")</w:trPr>"
             for cell in table.cells.filter({ $0.row <= row && $0.row + $0.rows > row }).sorted(by: { $0.column < $1.column }) {
                 let width = widths[cell.column..<cell.column + cell.columns].reduce(0, +), texts = cell.items.compactMap(\.text)
                 var facts = "<w:tcW w:w=\"\(width)\" w:type=\"dxa\"/>"

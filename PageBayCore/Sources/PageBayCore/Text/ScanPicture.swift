@@ -51,7 +51,14 @@ final class ScanPicture {
         let long = rules.filter { length($0) > 100 }.sorted { lean($0) < lean($1) }, whole = long.reduce(0) { $0 + length($1) }
         var seen = 0.0
         let tilt = long.first { seen += length($0); return seen >= whole / 2 }.map(lean) ?? 0
-        return rules.map { rule in
+        let levels = rules.filter(isLevel)
+        // Letters below each other can look like a line. One of a table meets
+        // those across it.
+        return rules.filter { rule in
+            isLevel(rule) || length(rule) > 40 || levels.contains { level in
+                level.start.x < rule.start.x + 8 && level.end.x > rule.start.x - 8 && level.start.y < max(rule.start.y, rule.end.y) + 8 && level.start.y > min(rule.start.y, rule.end.y) - 8
+            }
+        }.map { rule in
             var rule = rule
             let x = (rule.start.x + rule.end.x) / 2, y = (rule.start.y + rule.end.y) / 2
             if isLevel(rule) { (rule.start.y, rule.end.y) = (y - (x - middle.x) * tilt, y - (x - middle.x) * tilt) } else { (rule.start.x, rule.end.x) = (x + (y - middle.y) * tilt, x + (y - middle.y) * tilt) }
