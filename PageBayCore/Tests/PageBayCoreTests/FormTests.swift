@@ -117,4 +117,60 @@ struct FormTests {
         #expect(throws: Failure(.nothingSelected)) { try samples.runner().run(Job(sources: [Source(path: file.path)], action: .fill(["999 0 R": ["x"]]))) }
         #expect(try read(samples.text("t.pdf", pages: 1).path) == Form())
     }
+
+    // MARK: - Sums
+
+    /// Boxes with what they do by themselves; all but the first few are worked
+    /// out, in this order.
+    private func sums(_ boxes: [(name: String, value: String, calculation: String?, format: String?)]) -> URL {
+        func script(_ key: String, _ text: String?) -> String { text.map { "/\(key)<</S/JavaScript/JS<\(Data($0.utf8).map { String(format: "%02x", $0) }.joined())>>>" } ?? "" }
+        let numbers = boxes.indices.map { "\($0 + 4) 0 R" }, worked = boxes.indices.filter { boxes[$0].calculation != nil }.map { numbers[$0] }
+        return samples.raw("sums.pdf", [
+            "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[\(numbers.joined(separator: " "))]/CO[\(worked.joined(separator: " "))]/DA(/Helv 12 Tf 0 g)>>>>",
+            "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+            "<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 600]/Annots[\(numbers.joined(separator: " "))]>>",
+        ] + boxes.enumerated().map { "<</Type/Annot/Subtype/Widget/FT/Tx/F 4/P 3 0 R/T(\($1.name))/V(\($1.value))/Rect[50 \(560 - $0 * 30) 250 \(580 - $0 * 30)]/AA<<\(script("C", $1.calculation))\(script("F", $1.format))>>>>" })
+    }
+
+    @Test func sumsAreWorkedOut() throws {
+        let file = sums([("price", "", nil, #"AFNumber_Format(0, 2, 0, 0, " \u20ab", false);"#), ("count", "", nil, nil), ("row.a", "", nil, nil), ("row.b", "", nil, nil),
+                         ("total", "", #"AFSimple_Calculate("PRD", new Array ("price", "count"));"#, #"AFNumber_Format(0, 2, 0, 0, " \u20ab", false);"#),
+                         ("rows", "", #"AFSimple_Calculate("SUM", "row")"#, nil), ("mean", "", #"AFSimple_Calculate('AVG', ['row.a', 'row.b']);"#, nil),
+                         ("tax", "", #"/** BVCALC total * (count + 1) / 10 - row\.a EVCALC **/ event.value = AFMakeNumber(getField("total").value);"#, nil)])
+        let form = try read(file.path), id = Dictionary(uniqueKeysWithValues: form.fields.map { ($0.name, $0.id) })
+        #expect(!form.hasCalculations && form.fields.map(\.isCalculated) == [false, false, false, false, true, true, true, true])
+        let worked = form.worked([id["price"]!: ["1.250.000"], id["count"]!: ["3"], id["row.a"]!: ["2,5"]])
+        #expect(worked == [id["total"]!: ["3750000"], id["rows"]!: ["2.5"], id["mean"]!: ["1.25"], id["tax"]!: ["1499997.5"]])
+        #expect(form.worked([:]).values.allSatisfy { $0 == [] })
+        // In the file as well, and shown as the form wants it.
+        let result = try fill(file, ["price": ["1.250.000"], "count": ["3"]]), filled = try read(result)
+        let total = try #require(filled.fields.first { $0.name == "total" })
+        #expect(total.values == ["3750000"] && total.text(for: total.values) == "3.750.000 ₫" && filled.fields.first { $0.name == "rows" }?.values == [])
+        #expect(Drawn(result).ink(total.places[0].box) > 0.01)
+        let cleared = filled.worked(Dictionary(uniqueKeysWithValues: filled.fields.prefix(2).map { ($0.id, []) }))
+        #expect(cleared[total.id] == [])
+    }
+
+    @Test(arguments: [
+        #"event.value = parseInt(getField("a").value) * 2;"#, #"AFSimple_Calculate("SUM", new Array("a")); app.alert(1);"#, #"AFSimple_Calculate("SUM", new Array("missing"));"#, #"AFSimple_Calculate("SUM", names());"#,
+        #"/** BVCALC a + EVCALC **/ event.value = 1;"#, #"/** BVCALC a EVCALC **/ event.value = 1; app.alert(1);"#,
+    ]) func otherScriptsAreLeftAlone(script: String) throws {
+        let form = try read(sums([("a", "1", nil, nil), ("b", "7", script, nil)]).path)
+        #expect(form.hasCalculations && form.worked([form.fields[0].id: ["5"]]).isEmpty && !form.fields[1].isCalculated)
+    }
+
+    @Test func dividingByNothingLeavesTheFieldEmpty() throws {
+        let form = try read(sums([("a", "1", nil, nil), ("b", "", nil, nil), ("c", "", "event.value = AFMakeNumber(getField(\"a\").value)/AFMakeNumber(getField(\"b\").value)", nil)]).path)
+        #expect(form.worked([form.fields[0].id: ["5"]]) == [form.fields[2].id: []] && form.worked([form.fields[1].id: ["4"]]) == [form.fields[2].id: ["0.25"]])
+    }
+
+    @Test(arguments: [
+        ("AFNumber_Format(2, 0, 0, 0, \"$\", true)", "-1234.5", "-$1,234.50"), ("AFNumber_Format(2, 0, 2, 0, \"\", true)", "-1234.5", "(1,234.50)"), ("AFNumber_Format(1, 3, 0, 0, \"\", true)", "1234,25", "1234,3"),
+        ("AFNumber_Format(2, 4, 0, 0, \"\", true)", "1234567", "1'234'567.00"), ("AFNumber_Format(2, 0, 0, 0, \"\", true)", "1.005", "1.01"), ("AFNumber_Format(2, 0, 0, 0, \"\", true)", "abc", "abc"),
+        ("AFPercent_Format(1, 2)", "0.256", "25,6%"), ("AFDate_FormatEx(\"dd/mm/yyyy\")", "5-3-90", "05/03/1990"), ("AFDate_FormatEx(\"d mmmm yyyy\")", "2026-12-31", "31 December 2026"), ("AFDate_FormatEx(\"dd/mm/yyyy\")", "31/2/2026", "31/2/2026"),
+        ("AFDate_FormatEx(\"dd/mm/yyyy\")", "năm 1990", "năm 1990"), ("AFDate_Format(2)", "3/5/2026", "03/05/26"), ("AFSpecial_Format(2)", "0123456789", "(012) 345-6789"), ("AFSpecial_Format(3)", "123456789", "123-45-6789"), ("custom()", "5", "5"),
+    ]) func valuesAreShownAsTheFormWants(format: String, value: String, shown: String) throws {
+        let field = try read(sums([("a", "", nil, format)]).path).fields[0]
+        #expect(field.text(for: [value]) == shown)
+    }
 }

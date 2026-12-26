@@ -4,11 +4,13 @@ import Foundation
 /// The form of a document, as far as it can be filled in here.
 public struct Form: Codable, Equatable, Sendable {
     public var fields: [FormField] = []
-    /// Boxes that are worked out from others by a script, which does not run
-    /// here.
+    /// Boxes that are worked out from others in a way that is not known here:
+    /// scripts do not run.
     public var hasCalculations = false
     /// Made with a technique only Adobe's own programs can show.
     public var isForeign = false
+    /// The fields that are worked out, in the order to do so.
+    var order: [String] = []
 
     public init() {}
 }
@@ -29,6 +31,8 @@ public struct FormField: Codable, Equatable, Identifiable, Sendable {
         /// What is written in the file.
         public var value: String
         public var title: String
+
+        public init(value: String, title: String) { (self.value, self.title) = (value, title) }
     }
 
     public struct Place: Codable, Equatable, Sendable {
@@ -59,10 +63,11 @@ public struct FormField: Codable, Equatable, Identifiable, Sendable {
     public var isLocked: Bool
     public var isRequired: Bool
     public var maximum: Int?
+    var rule: FieldRule?
 
     /// What there is to read in it.
     public func text(for values: [String]) -> String {
-        values.map { value in options.first { $0.value == value }?.title ?? value }.joined(separator: ", ")
+        values.map { value in options.first { $0.value == value }?.title ?? rule?.shown(value) ?? value }.joined(separator: ", ")
     }
 }
 
@@ -96,7 +101,6 @@ extension PDFObjects {
     func form(of document: CGPDFDocument) -> Form {
         let form = dictionary(catalog["/AcroForm"]) ?? [:]
         var result = Form()
-        result.hasCalculations = !(value(form["/CO"]) as? [Any] ?? []).isEmpty
         // Which page each box is on, and how that page is turned.
         var pageOf: [String: Int] = [:], order: [String: Int] = [:]
         for (index, page) in pages.enumerated() {
@@ -126,7 +130,21 @@ extension PDFObjects {
         }
         result.fields.sort { (order[$0.places[0].reference] ?? 0) < (order[$1.places[0].reference] ?? 0) }
         result.isForeign = result.fields.isEmpty && form["/XFA"] != nil
+        readRules(&result, order: (value(form["/CO"]) as? [Any] ?? []).compactMap { $0 as? String })
         return result
+    }
+
+    private func readRules(_ form: inout Form, order: [String]) {
+        let names = form.fields.map { (name: $0.name, id: $0.id) }
+        for index in form.fields.indices {
+            let field = form.fields[index]
+            // With the box, where the field is an object of its own.
+            guard let actions = dictionary(dictionary(field.id)?["/AA"]) ?? field.places.lazy.compactMap({ self.dictionary(self.dictionary($0.reference)?["/AA"]) }).first else { continue }
+            func script(_ key: String) -> String? { text(dictionary(actions[key])?["/JS"]) }
+            form.fields[index].rule = FieldRule(calculation: order.contains(field.id) ? script("/C") : nil, format: script("/F")) { name in names.filter { $0.name == name || $0.name.hasPrefix(name + ".") }.map(\.id) }
+        }
+        form.order = order.filter { id in form.fields.contains { $0.id == id && $0.isCalculated } }
+        form.hasCalculations = form.order.count < order.count
     }
 
     private func field(_ reference: String, _ own: [String: Any], _ facts: [String: Any], _ name: String, _ boxes: [String], _ pageOf: [String: Int],

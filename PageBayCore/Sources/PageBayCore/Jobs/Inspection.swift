@@ -21,6 +21,10 @@ public struct Inspection: Codable, Equatable, Sendable {
     public var fields: Int
     /// Names of the details the file carries, such as "Author".
     public var details: [String]
+    public var about: About
+    /// What its maker asks other programs not to do.
+    public var allowsPrinting: Bool
+    public var allowsCopying: Bool
 }
 
 extension Workspace {
@@ -33,6 +37,8 @@ extension Workspace {
         }
         let pages = zip(weights, try Recogniser.hasText(in: file.url, pageCount: file.pageCount)).map { Inspection.Page(pictures: $0, hasText: $1) }
 
+        // Of the file itself: the open copy has no lock.
+        let original = file.protection.flatMap { source in CGPDFDocument(URL(fileURLWithPath: source.path) as CFURL).flatMap { $0.unlockWithPassword(source.password ?? "") ? $0 : nil } }
         var notes = 0, fields = 0
         for page in objects.pages {
             for item in objects.value(objects.dictionary(page)?["/Annots"]) as? [Any] ?? [] {
@@ -44,6 +50,6 @@ extension Workspace {
             }
         }
         return Inspection(pages: pages, isProtected: file.protection != nil, isSigned: objects.isSigned, notes: notes, fields: fields,
-                          details: objects.details)
+                          details: objects.details, about: About(objects, document), allowsPrinting: original?.allowsPrinting ?? true, allowsCopying: original?.allowsCopying ?? true)
     }
 }

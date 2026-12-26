@@ -40,16 +40,17 @@ struct TextIntent: AppIntent {
 }
 
 struct WordIntent: AppIntent {
-    static let title: LocalizedStringResource = "Convert PDFs to Word"
-    static let description = IntentDescription("Word documents with the paragraphs, tables and pictures of the pages. Pages that are only pictures are read first.")
-    static var parameterSummary: some ParameterSummary { Summary("Convert \(\.$files) to Word") }
+    static let title: LocalizedStringResource = "Convert PDFs to Word, Excel or Web"
+    static let description = IntentDescription("Word documents, spreadsheets of the tables, web pages or Markdown. Pages that are only pictures are read first.")
+    static var parameterSummary: some ParameterSummary { Summary("Convert \(\.$files) to \(\.$format)") }
 
     @Parameter(title: "PDFs", supportedTypeIdentifiers: ["com.adobe.pdf"]) var files: [IntentFile]
+    @Parameter(title: "Format", default: .word) var format: ExportFormat
 
     func perform() async throws -> some IntentResult & ReturnsValue<[IntentFile]> {
-        // Not the PDF itself in place of a Word document.
+        // Not the PDF itself in place of another document.
         var made: [IntentFile] = []
-        for file in files { made += try await ShortcutWork.run([file], [SettingsStore.shared.settings.word]) }
+        for file in files { made += try await ShortcutWork.run([file], [SettingsStore.shared.settings.export(format)]) }
         return .result(value: made)
     }
 }
@@ -124,7 +125,7 @@ struct LockIntent: AppIntent {
     @Parameter(title: "PDFs", supportedTypeIdentifiers: ["com.adobe.pdf"]) var files: [IntentFile]
     @Parameter(title: "Password") var password: String
 
-    func perform() async throws -> some IntentResult & ReturnsValue<[IntentFile]> { .result(value: try await ShortcutWork.each(files, [.setPassword(password)])) }
+    func perform() async throws -> some IntentResult & ReturnsValue<[IntentFile]> { .result(value: try await ShortcutWork.each(files, [.lock(Lock(password: password))])) }
 }
 
 struct UnlockIntent: AppIntent {
@@ -139,6 +140,11 @@ struct UnlockIntent: AppIntent {
 }
 
 // MARK: - Choices
+
+extension ExportFormat: AppEnum {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Format"
+    static let caseDisplayRepresentations: [ExportFormat: DisplayRepresentation] = [.word: "Word", .excel: "Excel", .web: "Web page", .markdown: "Markdown"]
+}
 
 enum LevelChoice: String, AppEnum {
     case light, medium, strong, blackAndWhite

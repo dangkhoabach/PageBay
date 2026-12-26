@@ -18,7 +18,7 @@ public enum FieldPainter {
             guard let value = place.value, values.contains(value) else { return }
             drawTick(look, box, isRound: field.kind == .radio && look.isRound, ink, context)
         case .text(let isMultiline, let isPassword, let cells):
-            let text = isPassword ? String(repeating: "•", count: values.first?.count ?? 0) : values.first ?? ""
+            let text = isPassword ? String(repeating: "•", count: values.first?.count ?? 0) : field.text(for: values)
             if let cells { drawCells(text, cells, look, box, ink, context) } else { drawText(text, isMultiline: isMultiline, look, box, ink, context) }
         case .choice: drawText(field.text(for: values), isMultiline: false, look, box, ink, context)
         case .list: drawList(field, values, look, box, ink, context)

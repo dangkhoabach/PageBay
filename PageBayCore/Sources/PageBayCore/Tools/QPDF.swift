@@ -14,8 +14,9 @@ public struct QPDF: Sendable {
     @discardableResult
     public func run(_ arguments: [String], in folder: URL) throws -> Data { try ask(arguments, in: folder).answer }
 
-    /// Also tells whether qpdf found anything wrong with the file.
-    func ask(_ arguments: [String], in folder: URL) throws -> (answer: Data, isDamaged: Bool) {
+    /// Also tells whether qpdf found anything wrong with the file, and whether
+    /// it had to look for the objects because the file's table is no good.
+    func ask(_ arguments: [String], in folder: URL) throws -> (answer: Data, isDamaged: Bool, isRebuilt: Bool) {
         let list = folder.appendingPathComponent("arguments-\(UUID().uuidString)")
         let handle = try Self.newFile(list)
         defer { try? FileManager.default.removeItem(at: list) }
@@ -49,7 +50,8 @@ public struct QPDF: Sendable {
         guard process.terminationStatus == 0 || process.terminationStatus == 3 else {
             throw Self.failure(in: String(decoding: (try? Data(contentsOf: complaints)) ?? Data(), as: UTF8.self))
         }
-        return (printed, process.terminationStatus == 3)
+        let isDamaged = process.terminationStatus == 3
+        return (printed, isDamaged, isDamaged && ((try? Data(contentsOf: complaints)) ?? Data()).range(of: Data("reconstruct".utf8)) != nil)
     }
 
     /// Made in place, for this user only. Foundation would write it to the

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// One page of the result: which source it comes from and how it is turned.
@@ -7,11 +8,18 @@ public struct PagePick: Codable, Hashable, Sendable {
     public var page: Int
     /// Clockwise, added to the turn the page already has: 0, 90, 180 or 270.
     public var turn: Int
+    /// What is left of the page after its margins were cut, as shares of the
+    /// upright page before that turn, from the lower left.
+    public var crop: CGRect?
+    /// A new page without anything on it, of this size. It has no source.
+    public var blank: CGSize?
 
-    public init(source: Int, page: Int, turn: Int = 0) {
+    public init(source: Int, page: Int, turn: Int = 0, crop: CGRect? = nil, blank: CGSize? = nil) {
         self.source = source
         self.page = page
         self.turn = turn
+        self.crop = crop
+        self.blank = blank
     }
 }
 
@@ -38,11 +46,30 @@ extension Workspace {
         }
     }
 
+    /// A file with these empty pages, and the picks that take them from it.
+    func withBlanks(_ picks: [PagePick], _ files: inout [OpenedPDF]) throws -> [PagePick] {
+        guard picks.contains(where: { $0.blank != nil }) else { return picks }
+        let file = url("blank.pdf")
+        guard let context = CGContext(file as CFURL, mediaBox: nil, nil) else { throw Failure(.cannotWrite) }
+        var picks = picks, count = 0
+        for index in picks.indices {
+            guard let size = picks[index].blank else { continue }
+            var box = CGRect(origin: .zero, size: size)
+            context.beginPage(mediaBox: &box)
+            context.endPage()
+            count += 1
+            (picks[index].source, picks[index].page) = (files.count, count)
+        }
+        context.closePDF()
+        files.append(OpenedPDF(url: file, pageCount: count, protection: nil))
+        return picks
+    }
+
     /// Puts pages together in the given order. The first page's file lends the
     /// result its form and information, as qpdf's primary input; the outlines
     /// of all files come along, under `titles` if there are any.
     func assemble(_ picks: [PagePick], from files: [OpenedPDF], signposts: [Signposts], titles: [String?] = [], to output: URL) throws {
-        guard let first = picks.first else { throw Failure(.nothingSelected) }
+        guard let first = picks.first(where: { $0.blank == nil }) ?? picks.first else { throw Failure(.nothingSelected) }
         guard picks.allSatisfy({ files.indices.contains($0.source) && (1...files[$0.source].pageCount).contains($0.page) }) else {
             throw Failure(.badRange)
         }
@@ -60,8 +87,20 @@ extension Workspace {
             if !turned.isEmpty { arguments.append("--rotate=+\(turn):" + PageRanges.text(turned)) }
         }
         try qpdf.run(arguments + [output.path], in: folder)
-        try guide(picks, through: signposts, titles: titles, in: output)
+        try guide(picks, through: signposts, titles: titles, boxes: boxes(of: picks, in: files), in: output)
         try check(output, pages: picks.count)
         if let protection = files[first.source].protection { try protect(output, like: protection) }
+    }
+
+    /// Where the margins were cut, in each page's own measures.
+    private func boxes(of picks: [PagePick], in files: [OpenedPDF]) throws -> [Int: CGRect] {
+        var documents: [Int: CGPDFDocument] = [:], boxes: [Int: CGRect] = [:]
+        for (index, pick) in picks.enumerated() {
+            guard let crop = pick.crop?.intersection(CGRect(x: 0, y: 0, width: 1, height: 1)), crop.width > 0.02, crop.height > 0.02 else { continue }
+            if documents[pick.source] == nil { documents[pick.source] = CGPDFDocument(files[pick.source].url as CFURL) }
+            guard let page = documents[pick.source]?.page(at: pick.page) else { throw Failure(.damaged) }
+            boxes[index] = page.own(crop)
+        }
+        return boxes
     }
 }

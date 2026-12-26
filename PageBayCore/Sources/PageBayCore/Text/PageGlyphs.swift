@@ -85,6 +85,51 @@ struct DrawnPicture {
     var stream: CGPDFStreamRef?
     /// From the unit square of a picture to the page.
     var transform: CGAffineTransform
+    /// As much of the page as may show it.
+    var clip: CGRect
+    /// The command that draws it.
+    var place: (stream: Int, command: Int)
+    /// Drawn between letters, or cut out with them.
+    var isFixed: Bool
+}
+
+/// A path as the file has it, wherever it can be seen, or an area that is
+/// shaded.
+struct Shape {
+    struct Piece {
+        var from: CGPoint
+        var to: CGPoint
+        /// Around everything that steers it.
+        var hull: CGRect
+        var isCurved: Bool
+    }
+
+    var pieces: [Piece]
+    var frames: [CGRect]
+    /// Half as wide as its line.
+    var reach: Double
+    var isFilled: Bool
+    var isStroked: Bool
+    var isClip: Bool
+    /// Painted with something that is drawn itself.
+    var isPattern: Bool
+    var stream: Int
+    var commands: Range<Int>
+    var transform: CGAffineTransform
+
+    var hull: CGRect { (pieces.map(\.hull) + frames).reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -reach, dy: -reach) }
+}
+
+/// A command that shows letters: where its first one stands.
+struct Show {
+    var stream: Int
+    var command: Int
+    /// From the measures of the text to those of the stream.
+    var matrix: CGAffineTransform
+    /// Of a thousandth of a letter's size, along the line.
+    var unit: Double
+    /// From the measures of the stream to the upright page.
+    var transform: CGAffineTransform
 }
 
 /// What a page draws, read command by command.
@@ -117,12 +162,21 @@ final class PageGlyphs {
     let transform: CGAffineTransform
     /// A picture, with words over it that one does not see.
     var isScan: Bool { !pictures.isEmpty && glyphs.count(where: \.isHidden) * 5 > glyphs.count * 4 }
+    /// Its pictures and resources are gone with it.
+    private let source: CGPDFPage
     private var known: [CGPDFDictionaryRef: Int] = [:]
     private var depth = 0
     private var isLayer = false
     /// Drawings that were read: some are used a thousand times on a page.
     private var contents: [CGPDFStreamRef: ContentStream] = [:]
     private var commandCount = 0
+    /// Parts of the page of which everything is to be known.
+    private let watched: [CGRect]
+    /// What touches them, seen or not, and all that shows letters.
+    private(set) var shapes: [Shape] = []
+    private(set) var shows: [Show] = []
+    /// Something was left out here, or may look different elsewhere.
+    private(set) var isUnsure = false
 
     /// Quarters against the clock that make most of the text upright.
     var quarter: Int {
@@ -130,7 +184,8 @@ final class PageGlyphs {
         return down * 10 > glyphs.count * 7 ? 1 : up * 10 > glyphs.count * 7 ? -1 : 0
     }
 
-    init(_ page: CGPDFPage, turnedBy quarter: Int = 0) {
+    init(_ page: CGPDFPage, turnedBy quarter: Int = 0, watching watched: [CGRect] = []) {
+        (self.source, self.watched) = (page, watched)
         let own = Recogniser.uprightSize(of: page), drawing = page.getDrawingTransform(.cropBox, rect: CGRect(origin: .zero, size: own), rotate: 0, preserveAspectRatio: true)
         size = quarter == 0 ? own : CGSize(width: own.height, height: own.width)
         transform = quarter == 0 ? drawing : drawing.concatenating(CGAffineTransform(a: 0, b: Double(quarter), c: -Double(quarter), d: 0, tx: quarter > 0 ? own.height : 0, ty: quarter > 0 ? 0 : own.width))
@@ -171,6 +226,8 @@ final class PageGlyphs {
         var clip: CGRect = .infinite
         var paint = Paint()
         var isMasked = false
+        /// Inside a text, or cut out by one.
+        var isInText = false
     }
 
     private func read(_ content: ContentStream, path: [(name: String, stream: Int, command: Int)], _ resources: CGPDFDictionaryRef?, _ first: State) {
@@ -180,6 +237,7 @@ final class PageGlyphs {
         var state = first, kept: [State] = [], text = CGAffineTransform.identity, line = CGAffineTransform.identity
         // The path being drawn, on the page, and the command it began with.
         var pieces: [(from: CGPoint, to: CGPoint)] = [], frames: [CGRect] = [], isCurved = false, start = CGPoint.zero, place = CGPoint.zero, began: Int?, isClip = false
+        var parts: [Shape.Piece] = []
 
         // Parts of a layer, which one may hide: letters drawn elsewhere would
         // stay.
@@ -187,7 +245,8 @@ final class PageGlyphs {
 
         func show(_ operand: ContentStream.Operand, _ command: Int) {
             let items: [ContentStream.Operand] = if case .array(let list) = operand { list } else { [operand] }
-            guard fonts.indices.contains(state.font) else { return }
+            guard fonts.indices.contains(state.font) else { return doubt(!operand.isEmpty) }
+            doubt(!state.isInText); doubt(state.mode > 3); doubt(fonts[state.font].isUpright)
             let font = fonts[state.font], measure = sqrt(abs(state.transform.a * state.transform.d - state.transform.b * state.transform.c))
             state.paint.mode = state.mode
             state.paint.width = [1, 2].contains(state.mode) ? state.lineWidth * measure : 0
@@ -196,6 +255,7 @@ final class PageGlyphs {
                 paints.append(state.paint)
                 paintNumbers[state.paint] = paint
             }
+            if !watched.isEmpty { shows.append(Show(stream: index, command: command, matrix: text, unit: state.size * state.scale / 1000, transform: state.transform)) }
             for (piece, item) in items.enumerated() {
                 switch item {
                 case .number(let value): text = CGAffineTransform(translationX: -value / 1000 * state.size * state.scale, y: 0).concatenating(text)
@@ -206,7 +266,11 @@ final class PageGlyphs {
                         let advance = (letter.width / 1000 * state.size + space) * state.scale
                         let origin = CGPoint(x: 0, y: 0).applying(whole), end = CGPoint(x: letter.width / 1000, y: 0).applying(whole)
                         let up = hypot(whole.c, whole.d), along = hypot(whole.a, whole.b)
-                        guard abs(origin.x) < 1e5, abs(origin.y) < 1e5, up < 1e5, abs(end.x) < 1e6 else { continue }
+                        guard abs(origin.x) < 1e5, abs(origin.y) < 1e5, up < 1e5, abs(end.x) < 1e6 else {
+                            doubt(true)
+                            continue
+                        }
+                        doubt(!font.hasWidth(code))
                         let base = CGPoint(x: 0, y: state.rise).applying(text.concatenating(state.transform)), zero = CGPoint(x: 0, y: 0).applying(text.concatenating(state.transform))
                         glyphs.append(Glyph(text: (letter.text.isEmpty && letter.width > 0 ? font.isBlank(code) ? " " : "\u{FFFD}" : letter.text).precomposedStringWithCanonicalMapping, origin: origin, end: end, font: state.font, size: up, angle: atan2(whole.b, whole.a) * 180 / .pi,
                                             stretch: up > 0 ? along / up : 1, rise: state.rise == 0 ? 0 : copysign(hypot(base.x - zero.x, base.y - zero.y), state.rise), ink: state.ink,
@@ -229,8 +293,13 @@ final class PageGlyphs {
             for index in glyphs.indices where !glyphs[index].isHidden && area.contains(CGPoint(x: (glyphs[index].origin.x + glyphs[index].end.x) / 2, y: (glyphs[index].origin.y + glyphs[index].end.y) / 2)) { glyphs[index].isHidden = true }
         }
         func paint(fills: Bool, strokes: Bool, _ command: Int) {
-            defer { (pieces, frames, isCurved, began, isClip) = ([], [], false, nil, false) }
+            defer { (pieces, frames, parts, isCurved, began, isClip) = ([], [], [], false, nil, false) }
             let whole = began.map { $0..<command + 1 }, scale = sqrt(abs(state.transform.a * state.transform.d - state.transform.b * state.transform.c))
+            if !watched.isEmpty, let whole {
+                let shape = Shape(pieces: parts, frames: frames, reach: strokes ? max(0.25, state.lineWidth * scale / 2) : 0, isFilled: fills, isStroked: strokes, isClip: isClip,
+                                  isPattern: fills && state.paint.fill.pattern != nil || strokes && state.paint.line.pattern != nil, stream: index, commands: whole, transform: state.transform)
+                if isWatched(shape.hull) { shapes.append(shape) }
+            }
             let area = (pieces.flatMap { [$0.from, $0.to] } + frames.flatMap { [$0.origin, CGPoint(x: $0.maxX, y: $0.maxY)] }).reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }
             if isClip {
                 // Only a box can be kept in mind; anything else is left open.
@@ -314,13 +383,14 @@ final class PageGlyphs {
 
         for (number, command) in content.commands.enumerated() {
             switch command.name {
-            case "q": if kept.count < 256 { kept.append(state) }
+            case "q": if kept.count < 256 { kept.append(state) } else { doubt(true) }
             case "Q": if let last = kept.popLast() { state = last }
             case "cm": if let n = command.numbers(6) { state.transform = CGAffineTransform(a: n[0], b: n[1], c: n[2], d: n[3], tx: n[4], ty: n[5]).concatenating(state.transform) }
             case "BMC": layers.append(false)
             case "BDC": layers.append(command.operands.first?.name == "OC")
             case "EMC": if layers.count > 1 { layers.removeLast() }
-            case "BT": (text, line) = (.identity, .identity)
+            case "BT": (text, line, state.isInText) = (.identity, .identity, true)
+            case "ET": state.isInText = state.mode > 3
             case "Tf":
                 state.size = command.numbers(1)?[0] ?? state.size
                 if let name = command.operands.dropLast().last?.name { state.font = font(name, resources, index) }
@@ -378,11 +448,13 @@ final class PageGlyphs {
                     next = CGPoint(x: n[0], y: n[1]).applying(state.transform)
                 }
                 if next != place { pieces.append((place, next)) }
+                if !watched.isEmpty { parts.append(Shape.Piece(from: place, to: next, hull: Self.hull([place, next]), isCurved: false)) }
                 place = next
             case "c", "v", "y":
                 guard let n = command.numbers(command.name == "c" ? 6 : 4) else { continue }
                 let next = CGPoint(x: n[n.count - 2], y: n[n.count - 1]).applying(state.transform)
                 pieces.append((place, next))
+                if !watched.isEmpty { parts.append(Shape.Piece(from: place, to: next, hull: Self.hull([place] + stride(from: 0, to: n.count, by: 2).map { CGPoint(x: n[$0], y: n[$0 + 1]).applying(state.transform) }), isCurved: true)) }
                 (place, isCurved) = (next, true)
             case "re":
                 guard let n = command.numbers(4) else { continue }
@@ -398,8 +470,11 @@ final class PageGlyphs {
             case "f", "F", "f*": paint(fills: true, strokes: false, number)
             case "B", "B*", "b", "b*": paint(fills: true, strokes: true, number)
             case "n": paint(fills: false, strokes: false, number)
-            case "sh": curves.append(state.clip.isInfinite ? CGRect(origin: .zero, size: size) : state.clip)
-            case "BI": pictures.append(DrawnPicture(frame: CGRect(x: 0, y: 0, width: 1, height: 1).applying(state.transform), stream: nil, transform: state.transform))
+            case "sh":
+                let area = state.clip.isInfinite ? CGRect(origin: .zero, size: size) : state.clip
+                curves.append(area)
+                if isWatched(area) { shapes.append(Shape(pieces: [], frames: [area], reach: 0, isFilled: true, isStroked: false, isClip: false, isPattern: true, stream: index, commands: number..<number + 1, transform: state.transform)) }
+            case "BI": pictures.append(DrawnPicture(frame: CGRect(x: 0, y: 0, width: 1, height: 1).applying(state.transform), stream: nil, transform: state.transform, clip: state.clip, place: (index, number), isFixed: state.isInText))
             case "gs":
                 guard let name = command.operands.last?.name, let facts = resources?.dictionary("ExtGState")?.dictionary(name) else { continue }
                 let own = Paint.Named(stream: index, name: name)
@@ -407,7 +482,10 @@ final class PageGlyphs {
                 state.paint.states.append(own)
                 state.paint.alpha = facts.number("ca") ?? state.paint.alpha
                 state.lineWidth = facts.number("LW") ?? state.lineWidth
-                if facts.dictionary("SMask") != nil { state.isMasked = true } else if facts.name("SMask") != nil { state.isMasked = false }
+                if facts.dictionary("SMask") != nil {
+                    state.isMasked = true
+                    doubt(true)
+                } else if facts.name("SMask") != nil { state.isMasked = false }
                 guard let list = facts.array("Font"), let font = list.dictionary(at: 0) else { continue }
                 state.font = self.font(font, name: nil, index)
                 state.size = list.number(at: 1) ?? state.size
@@ -415,7 +493,7 @@ final class PageGlyphs {
                 guard let name = command.operands.last?.name, let drawing = resources?.dictionary("XObject")?.stream(name), let facts = CGPDFStreamGetDictionary(drawing) else { continue }
                 if facts.name("Subtype") == "Image" {
                     let frame = CGRect(x: 0, y: 0, width: 1, height: 1).applying(state.transform)
-                    if state.clip.isInfinite || frame.intersects(state.clip) { pictures.append(DrawnPicture(frame: frame, stream: drawing, transform: state.transform)) }
+                    if state.clip.isInfinite || frame.intersects(state.clip) { pictures.append(DrawnPicture(frame: frame, stream: drawing, transform: state.transform, clip: state.clip, place: (index, number), isFixed: state.isInText)) } else { doubt(isWatched(frame)) }
                     if facts.stream("SMask") == nil, facts.stream("Mask") == nil, facts.array("Mask") == nil, facts.boolean("ImageMask") != true { cover(frame) }
                 } else if facts.name("Subtype") == "Form", depth < 8, commandCount < 2_000_000 {
                     var inner = state
@@ -435,10 +513,19 @@ final class PageGlyphs {
                     read(content, path: path + [(name, index, number)], facts.dictionary("Resources") ?? resources, inner)
                     depth -= 1
                     isLayer = before
-                }
+                } else { doubt(true) }
             default: break
             }
         }
+    }
+
+    private func doubt(_ isTrue: Bool) { isUnsure = isUnsure || isTrue }
+
+    private func isWatched(_ frame: CGRect) -> Bool { !frame.isNull && watched.contains { $0.intersects(frame.insetBy(dx: -0.1, dy: -0.1)) } }
+
+    private static func hull(_ points: [CGPoint]) -> CGRect {
+        let (xs, ys) = (points.map(\.x), points.map(\.y))
+        return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
     }
 
     private func font(_ name: String, _ resources: CGPDFDictionaryRef?, _ stream: Int) -> Int {

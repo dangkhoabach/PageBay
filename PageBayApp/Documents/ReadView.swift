@@ -121,7 +121,7 @@ struct ReadView: View {
             }
         } content: { facts in
             if facts.isSigned, facts.pages.contains(where: { !$0.hasText }) {
-                Notice(text: "Any change breaks the digital signature. The original stays as it is; only the new file loses it.")
+                SignedNotice()
             }
             TextStrip(sheets: sheets(entry))
         }

@@ -6,6 +6,7 @@ public struct Failure: Error, Codable, Equatable, Sendable {
         case notAPDF, unsupported, damaged, needsPassword, wrongPassword, unreadable, notAnImage
         case nothingSelected, badRange, passwordCharacters
         case cannotWrite, recogniserFailed, toolFailed
+        case cannotSign, notACertificate, keyRefused, needsNewerSystem
     }
 
     public var code: Code

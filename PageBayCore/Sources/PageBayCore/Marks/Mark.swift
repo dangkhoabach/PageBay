@@ -7,9 +7,10 @@ public enum Mark: Codable, Equatable, Sendable {
     case numbers(Numbers)
     case words(Words)
     case picture(Picture)
+    case edges(Edges)
 
     public struct Numbers: Codable, Equatable, Sendable {
-        public enum Position: String, Codable, CaseIterable, Sendable { case topLeft, topCenter, topRight, bottomLeft, bottomCenter, bottomRight }
+        public enum Position: String, Codable, CodingKeyRepresentable, CaseIterable, Sendable { case topLeft, topCenter, topRight, bottomLeft, bottomCenter, bottomRight }
 
         /// "{n}" stands for the number and "{total}" for the last one.
         public var format: String
@@ -33,6 +34,32 @@ public enum Mark: Codable, Equatable, Sendable {
             guard page > skipped else { return nil }
             return format.replacingOccurrences(of: "{n}", with: String(first + page - skipped - 1))
                 .replacingOccurrences(of: "{total}", with: String(first + count - skipped - 1))
+        }
+    }
+
+    /// Words along the upper and the lower edge of the pages.
+    public struct Edges: Codable, Equatable, Sendable {
+        public enum Pages: String, Codable, CaseIterable, Sendable { case all, odd, even }
+
+        /// "{n}" and "{total}" as in `Numbers`.
+        public var texts: [Numbers.Position: String]
+        public var pages: Pages
+        public var first: Int
+        public var skipped: Int
+        public var size: Double
+
+        public init(texts: [Numbers.Position: String] = [:], pages: Pages = .all, first: Int = 1, skipped: Int = 0, size: Double = 9) {
+            self.texts = texts
+            self.pages = pages
+            self.first = first
+            self.skipped = skipped
+            self.size = size
+        }
+
+        /// By the place of the page, not by the number written on it.
+        func texts(on page: Int, of count: Int) -> [Numbers.Position: String] {
+            guard pages == .all || (page % 2 == 1) == (pages == .odd) else { return [:] }
+            return texts.compactMapValues { Numbers(format: $0, first: first, skipped: skipped).text(on: page, of: count) }.filter { !$0.value.allSatisfy(\.isWhitespace) }
         }
     }
 
@@ -101,6 +128,7 @@ public struct MarkPainter: Sendable {
             case .numbers(let numbers): numbers.text(on: page, of: count) != nil
             case .words(let words): !words.text.isEmpty
             case .picture(let picture): picture.pages?.contains(page) ?? true
+            case .edges(let edges): !edges.texts(on: page, of: count).isEmpty
             }
         }
     }
@@ -110,7 +138,8 @@ public struct MarkPainter: Sendable {
         for (mark, image) in marks {
             context.saveGState()
             switch mark {
-            case .numbers(let numbers): draw(numbers, page, count, size, context)
+            case .numbers(let numbers): if let text = numbers.text(on: page, of: count) { draw([numbers.position: text], numbers.size, size, context) }
+            case .edges(let edges): draw(edges.texts(on: page, of: count), edges.size, size, context)
             case .words(let words): draw(words, size, context)
             case .picture(let picture):
                 if let image, picture.pages?.contains(page) ?? true {
@@ -137,19 +166,22 @@ public struct MarkPainter: Sendable {
         return (line, CTLineGetTypographicBounds(line, nil, nil, nil), font)
     }
 
-    private func draw(_ numbers: Mark.Numbers, _ page: Int, _ count: Int, _ size: CGSize, _ context: CGContext) {
-        guard let text = numbers.text(on: page, of: count) else { return }
+    private func draw(_ texts: [Mark.Numbers.Position: String], _ points: Double, _ size: CGSize, _ context: CGContext) {
         // Scans come with pages of any size: always as on a sheet of A4.
-        let scale = min(size.width, size.height) / 595, margin = 34 * scale
-        let (line, width, font) = line(text, "ArialMT", numbers.size * scale, CGColor(gray: 0.1, alpha: 1))
-        let x = switch numbers.position {
-        case .topLeft, .bottomLeft: margin
-        case .topCenter, .bottomCenter: (size.width - width) / 2
-        case .topRight, .bottomRight: size.width - margin - width
+        let scale = min(size.width, size.height) / 595, margin = 34 * scale, ink = CGColor(gray: 0.1, alpha: 1)
+        for (position, text) in texts {
+            let isOnTop = position.rawValue.hasPrefix("top"), beside = texts.keys.count { $0.rawValue.hasPrefix("top") == isOnTop }
+            let natural = line(text, "ArialMT", points * scale, ink).width, room = (size.width - 2 * margin) / Double(beside) - (beside > 1 ? 8 * scale : 0)
+            // Smaller rather than over its neighbour.
+            let (line, width, font) = line(text, "ArialMT", points * scale * min(1, room / max(natural, 0.01)), ink)
+            let x = switch position {
+            case .topLeft, .bottomLeft: margin
+            case .topCenter, .bottomCenter: (size.width - width) / 2
+            case .topRight, .bottomRight: size.width - margin - width
+            }
+            context.textPosition = CGPoint(x: x, y: isOnTop ? size.height - margin * 0.8 - CTFontGetCapHeight(font) : margin * 0.8)
+            CTLineDraw(line, context)
         }
-        let isOnTop = [.topLeft, .topCenter, .topRight].contains(numbers.position)
-        context.textPosition = CGPoint(x: x, y: isOnTop ? size.height - margin * 0.8 - CTFontGetCapHeight(font) : margin * 0.8)
-        CTLineDraw(line, context)
     }
 
     private func draw(_ words: Mark.Words, _ size: CGSize, _ context: CGContext) {

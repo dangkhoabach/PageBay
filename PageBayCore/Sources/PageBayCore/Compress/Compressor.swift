@@ -26,13 +26,15 @@ struct Compressor {
     private let objects: PDFObjects
     private let document: CGPDFDocument
     private let images: [PlacedImage]
-    /// Size of the file rewritten by qpdf with every image left alone.
+    /// Size of the file with every image left alone.
     private let rewritten: Int
 
     init(_ file: OpenedPDF, originalSize: Int, in workspace: Workspace) throws {
         self.workspace = workspace
-        self.file = file
         self.originalSize = originalSize
+        // Smaller images are not all there is to save.
+        let file = try workspace.tidied(file, originalSize)
+        self.file = file
         objects = try PDFObjects(of: file.url, with: workspace.qpdf, in: workspace.folder)
         guard let document = CGPDFDocument(file.url as CFURL) else { throw Failure(.damaged) }
         self.document = document
@@ -40,10 +42,7 @@ struct Compressor {
         images = PlacedImages(in: document, objects: objects).images.values.sorted {
             $0.reference.localizedStandardCompare($1.reference) == .orderedAscending
         }
-        let plain = workspace.url("rewritten.pdf")
-        try objects.write([:], to: plain, with: workspace.qpdf, in: workspace.folder, options: PDFObjects.smallest)
-        rewritten = fileSize(plain)
-        try? FileManager.default.removeItem(at: plain)
+        rewritten = fileSize(file.url)
     }
 
     /// An image ready to be written smaller, decoded once for every level.

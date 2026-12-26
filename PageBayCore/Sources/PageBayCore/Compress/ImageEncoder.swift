@@ -47,13 +47,16 @@ enum ImageEncoder {
     }
 
     static func jpeg(_ image: CGImage, scale: Double, quality: Double, isGrey: Bool) -> Encoded? {
-        guard let small = draw(image, scale: scale, grey: isGrey) else { return nil }
+        guard let small = draw(image, scale: scale, grey: isGrey), let data = jpegData(small, quality: quality) else { return nil }
+        return Encoded(data: data, entries: ["/Width": small.width, "/Height": small.height, "/BitsPerComponent": 8,
+                                                     "/Filter": "/DCTDecode", "/ColorSpace": isGrey ? "/DeviceGray" : "/DeviceRGB"])
+    }
+
+    static func jpegData(_ image: CGImage, quality: Double) -> Data? {
         let data = NSMutableData()
         guard let target = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(target, small, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
-        guard CGImageDestinationFinalize(target) else { return nil }
-        return Encoded(data: data as Data, entries: ["/Width": small.width, "/Height": small.height, "/BitsPerComponent": 8,
-                                                     "/Filter": "/DCTDecode", "/ColorSpace": isGrey ? "/DeviceGray" : "/DeviceRGB"])
+        CGImageDestinationAddImage(target, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        return CGImageDestinationFinalize(target) ? data as Data : nil
     }
 
     /// The picture as a JPEG, in grey when there is no colour in it.
@@ -71,6 +74,12 @@ enum ImageEncoder {
         bits.withUnsafeMutableBytes { (out: UnsafeMutableRawBufferPointer) in
             for y in 0..<height { for x in 0..<width where !black[y * width + x] { out[y * row + x / 8] |= 0x80 >> (x % 8) } }
         }
+        return fax(bits, width: width, height: height)
+    }
+
+    /// Pixels of one bit, 1 for white.
+    static func fax(_ bits: Data, width: Int, height: Int) -> Encoded? {
+        let row = (width + 7) / 8
         guard let provider = CGDataProvider(data: bits as CFData),
               let page = CGImage(width: width, height: height, bitsPerComponent: 1, bitsPerPixel: 1, bytesPerRow: row, space: grey,
                                  bitmapInfo: [], provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return nil }

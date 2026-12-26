@@ -155,4 +155,52 @@ final class Folder {
         #expect(table.pages.count == 2)
         #expect(table.problems.map(\.failure.code) == [.damaged])
     }
+
+    @Test func pagesAreDoubledCutAndPutBetween() async throws {
+        await table.add([folder.document("A", pages: 3)])
+        table.select([table.pages[0].id, table.pages[2].id])
+        table.turn([table.pages[2].id])
+        table.duplicate(table.selection)
+        #expect(order == "A1 A1 A2 A3 A3" && table.selection == [table.pages[1].id, table.pages[4].id] && table.pages[4].turn == 90)
+        #expect(Set(table.pages.map(\.id)).count == 5)
+
+        // As large as the page before it, the way that lies.
+        await table.addBlank()
+        #expect(table.pages.last?.blank == CGSize(width: 400, height: 300) && table.selection == [table.pages[5].id])
+        table.select([table.pages[1].id])
+        table.crop(table.selection, to: CGRect(x: 0.1, y: 0.2, width: 0.5, height: 0.5))
+        await table.addBlank()
+        #expect(table.pages[2].blank == CGSize(width: 150, height: 200))
+        // The whole page is no cut, and an empty page has no margins.
+        table.crop([table.pages[0].id, table.pages[2].id], to: CGRect(x: 0, y: 0, width: 1, height: 1))
+        table.crop([table.pages[2].id], to: CGRect(x: 0, y: 0, width: 0.5, height: 0.5))
+        #expect(table.pages[0].crop == nil && table.pages[2].crop == nil)
+
+        let (sources, action) = table.job(for: table.pages)
+        #expect(sources.count == 1)
+        guard case .assemble(let picks, _) = action else { throw Failure(.toolFailed) }
+        #expect(picks.map(\.blank).count { $0 != nil } == 2 && picks[1].crop?.width == 0.5)
+        #expect(SplitSheet.item(for: table, [[1], [2]]).steps.count == 2)
+
+        let result = folder.url.appendingPathComponent("Result.pdf"), queue = WorkQueue(engine: Engine(name: "table-tests"), settings: { Settings() }, trash: { _ in })
+        queue.add([.init(kind: .join, title: "Result.pdf", sources: sources, steps: [action], destination: .file(result), pageCount: picks.count)])
+        for _ in 0..<400 where !queue.open.isEmpty { try await Task.sleep(for: .milliseconds(30)) }
+        let document = try #require(CGPDFDocument(result as CFURL)), sizes = (1...document.numberOfPages).compactMap { document.page(at: $0)?.getBoxRect(.cropBox).size }
+        #expect(sizes == [CGSize(width: 300, height: 400), CGSize(width: 150, height: 200), CGSize(width: 150, height: 200), CGSize(width: 300, height: 400), CGSize(width: 300, height: 400), CGSize(width: 300, height: 400), CGSize(width: 400, height: 300)])
+    }
+
+    @Test func theMarginsEndWhereThePrintBegins() throws {
+        let context = CGContext(data: nil, width: 200, height: 400, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)!
+        // Paper that is not quite white, a speck, and something printed.
+        context.setFillColor(gray: 0.9, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 200, height: 400))
+        context.setFillColor(gray: 0, alpha: 1)
+        context.fill(CGRect(x: 5, y: 5, width: 1, height: 1))
+        context.fill(CGRect(x: 50, y: 100, width: 100, height: 200))
+        let box = try #require(CropSheet.printed(on: context.makeImage()!))
+        #expect(abs(box.minX - 0.25) < 0.01 && abs(box.minY - 0.25) < 0.01 && abs(box.width - 0.5) < 0.01 && abs(box.height - 0.5) < 0.01)
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 200, height: 400))
+        #expect(CropSheet.printed(on: context.makeImage()!) == nil)
+    }
 }

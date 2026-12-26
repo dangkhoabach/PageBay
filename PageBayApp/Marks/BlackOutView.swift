@@ -199,7 +199,7 @@ struct BlackOutView: View {
 
     private var explanation: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("The pages with boxes become pictures with the black already in them, and their words are read anew from there.")
+            Text("What is under a box is taken out of the page, and the rest stays sharp. Where that cannot be done for certain, the page becomes a picture with the black in it.")
             Text("The outline, attachments, form entries and hidden details stay behind too: they often repeat what a page shows.")
             Text("Look through the new file before you send it.").fontWeight(.semibold)
         }

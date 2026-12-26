@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The sidebar and the page chosen in it.
 struct ContentView: View {
@@ -13,6 +14,7 @@ struct ContentView: View {
         NavigationSplitView {
             List(selection: Binding(get: { navigation.page }, set: { if let page = $0 { navigation.page = page } })) {
                 Section { ForEach(AppPage.documents, content: row) } header: { Text("Documents").foregroundStyle(Theme.muted) }
+                Section { ForEach(AppPage.changes, content: row) } header: { Text("Convert").foregroundStyle(Theme.muted) }
                 Section { ForEach([AppPage.queue, .watched], content: row) } header: { Text("Work").foregroundStyle(Theme.muted) }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -25,6 +27,7 @@ struct ContentView: View {
         } detail: {
             ZStack {
                 switch navigation.page {
+                case .read: ReadingView()
                 case .pages: PagesView()
                 case .compress: CompressView()
                 case .text: ReadView()
@@ -34,6 +37,7 @@ struct ContentView: View {
                 case .edit: EditView()
                 case .marks: MarksView()
                 case .blackOut: BlackOutView()
+                case .sign: SignView()
                 case .protect: ProtectView()
                 case .queue: QueueView()
                 case .watched: WatchedView()
@@ -61,6 +65,7 @@ struct ContentView: View {
             }
         }
         .frame(minWidth: 860, minHeight: 560)
+        .importsItemProviders([.pdf, .image], onImport: Scans.take)
         .background(WindowSetup())
         .onAppear { sidebarIsFocused = true }
     }
@@ -96,7 +101,7 @@ private struct PageSubtitle: View {
             if !table.pages.isEmpty { Text("\(table.pages.count) pages") + Text(verbatim: " ") + Text("from \(table.files.count) files") }
         case .pictures where !Navigation.shared.takesPicturesOut:
             if !PageTable.pictures.pages.isEmpty { Text("\(PageTable.pictures.pages.count) pictures") }
-        case .compress, .text, .word, .form, .edit, .marks, .blackOut, .protect, .pictures:
+        case .read, .compress, .text, .word, .form, .edit, .marks, .blackOut, .sign, .protect, .pictures:
             if !FileShelf.shared.entries.isEmpty { Text("\(FileShelf.shared.entries.count) files") }
         case .watched:
             if !Watcher.shared.folders.isEmpty { Text("\(Watcher.shared.folders.count) folders") }

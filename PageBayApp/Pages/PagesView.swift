@@ -22,7 +22,7 @@ struct PagesView: View {
                 }
                 .padding(.init(top: 6, leading: 22, bottom: 10, trailing: 22))
                 if table.files.contains(where: \.isSigned) {
-                    Notice(text: "Any change breaks the digital signature. The original stays as it is; only the new file loses it.")
+                    SignedNotice()
                         .padding(.horizontal, 22).padding(.bottom, 10)
                 }
                 // Not under the title bar: the grid scrolls by itself.
@@ -57,6 +57,7 @@ struct PagesView: View {
                 MainButton("Save as One PDF…", systemImage: "arrow.down") { Panels.save(table.pages) }.disabled(table.pages.isEmpty)
             }
         }
+        .sheet(isPresented: $navigation.isCropping) { CropSheet(table: table).environment(\.locale, AppLocale.selected.locale) }
         .sheet(isPresented: $navigation.isSplitting) { SplitSheet(table: table).environment(\.locale, AppLocale.selected.locale) }
     }
 
@@ -97,6 +98,12 @@ struct PagesView: View {
             Spacer(minLength: 0)
             Button("Save These Pages…") { Panels.save(table.chosen) }.sideButton().fixedSize()
             Button("Turn Right", systemImage: "rotate.right") { table.turn(table.selection) }.sideButton().fixedSize()
+            Menu {
+                Button("Duplicate") { table.duplicate(table.selection) }
+                Button("Empty Page After This") { Task { await table.addBlank() } }
+                Button("Cut the Margins…") { navigation.isCropping = true }.disabled(table.chosen.allSatisfy { $0.blank != nil })
+                Button("Turn Left") { table.turn(table.selection, by: -90) }
+            } label: { Text("More") }.menuStyle(.button).sideButton().fixedSize()
             Button("Take Out", systemImage: "trash") { table.remove(table.selection) }.sideButton().fixedSize()
         }
         .barStyle()
@@ -129,7 +136,7 @@ struct TileSlider: View {
 
 @MainActor
 enum PageMenu {
-    private final class Item: NSMenuItem {
+    final class Item: NSMenuItem {
         private let act: () -> Void
 
         init(_ title: String, _ act: @escaping () -> Void) {
@@ -148,6 +155,12 @@ enum PageMenu {
         menu.addItem(Item(String(localized: "Turn Right", bundle: bundle)) { table.turn(table.selection) })
         menu.addItem(Item(String(localized: "Turn Left", bundle: bundle)) { table.turn(table.selection, by: -90) })
         if let save { menu.addItem(Item(String(localized: "Save These Pages…", bundle: bundle), save)) }
+        if save != nil {
+            menu.addItem(.separator())
+            menu.addItem(Item(String(localized: "Duplicate", bundle: bundle)) { table.duplicate(table.selection) })
+            menu.addItem(Item(String(localized: "Empty Page After This", bundle: bundle)) { Task { await table.addBlank() } })
+            menu.addItem(Item(String(localized: "Cut the Margins…", bundle: bundle)) { Navigation.shared.isCropping = true })
+        }
         menu.addItem(.separator())
         menu.addItem(Item(String(localized: "Take Out", bundle: bundle)) { table.remove(table.selection) })
         return menu

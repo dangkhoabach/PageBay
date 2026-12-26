@@ -23,6 +23,13 @@ enum Panels {
         return panel.runModal() == .OK ? panel.url : nil
     }
 
+    static func chooseCertificate() -> URL? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.pkcs12]
+        panel.prompt = String(localized: "Choose", bundle: AppLocale.bundle)
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
     static func chooseFolder() -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
@@ -59,7 +66,7 @@ enum Panels {
         guard let first = sources.first else { return }
         let original = URL(fileURLWithPath: first.path), base = original.deletingPathExtension().lastPathComponent, bundle = AppLocale.bundle
         let note = sources.count > 1 ? WorkQueue.Kind.join.note
-            : pages.count < table.pages.count ? PageRanges.text(pages.map(\.number))
+            : pages.count < table.pages.count && !pages.contains { $0.blank != nil } ? PageRanges.text(pages.map(\.number))
             : String(localized: "arranged", bundle: bundle, comment: "File name: Contract (arranged).pdf")
         guard let target = saveFile(named: "\(base) (\(note))", beside: original) else { return }
         WorkQueue.shared.add([.init(kind: .join, title: target.lastPathComponent, sources: sources, steps: [action], destination: .file(target), pageCount: pages.count)])

@@ -18,10 +18,13 @@ public struct Job: Codable, Sendable {
         case picturesToPDF(paper: PaperSize, margin: Double)
         case pagesToPictures(PictureExport)
         case removePassword
-        case setPassword(String)
+        case lock(Lock)
         case clean(information: Bool, flatten: Bool)
+        /// Gives the file these details about itself.
+        case describe(About)
         case mark([Mark])
-        /// With no languages, the pages that become pictures get no text.
+        /// With no languages, the pages that become pictures get no text; those
+        /// that stay sharp keep theirs.
         case redact([Redaction], languages: [String], fixTones: Bool)
         /// Where some words stand, as boxes to black out.
         case find(String)
@@ -29,12 +32,35 @@ public struct Job: Codable, Sendable {
         case form
         /// What goes into each field, by its `id`.
         case fill([String: [String]])
+        /// The boxes of the form, to make changes to.
+        case boxes
+        /// Puts in new boxes, changes those with the `id` of one that is
+        /// there, and takes away others by theirs.
+        case setBoxes([FormBox], removed: [String] = [])
+        /// Where the paper wants to be filled in, on all pages or some.
+        case suggestBoxes(pages: [Int]? = nil)
         /// The paragraphs of a page, from 1.
         case paragraphs(page: Int)
         case edit([TextEdit])
+        /// Where some words stand in the paragraphs of the whole document.
+        case occurrences(of: String, wholeWords: Bool)
+        case signatures
+        /// Everything but the signature itself: the app holds the key.
+        case prepareSignature(SignatureRequest)
+        /// The pictures of a page, from 1.
+        case pictures(page: Int)
+        case editPictures([PictureEdit])
         /// Pages without words are recognised on the way.
         case word(languages: [String], fixTones: Bool)
+        case excel(languages: [String], fixTones: Bool)
+        case web(languages: [String], fixTones: Bool)
+        case markdown(languages: [String], fixTones: Bool)
         case archive
+        /// The notes and links of the file, and its outline.
+        case annotations
+        case annotate(Annotations)
+        /// An outline made from what looks like headings.
+        case headings
     }
 
     public var id: UUID
@@ -83,9 +109,16 @@ public struct Outcome: Codable, Equatable, Sendable {
     public var estimates: [SizeEstimate]?
     public var recognition: RecognitionResult?
     public var found: [Redaction]?
+    /// Pages with something blacked out that did not become pictures, from 1.
+    public var keptSharp: [Int]?
     public var form: Form?
+    public var boxes: [FormBox]?
     public var paragraphs: [TextBlock]?
     public var notes: [EditNote]?
+    public var occurrences: [Occurrence]?
+    public var signatures: [SignatureReport]?
+    public var annotations: Annotations?
+    public var pictures: [PictureBlock]?
 
     public init() {}
 }

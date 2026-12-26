@@ -6,7 +6,10 @@ import PageBayCore
 // The app runs it inside a sandbox without network access that may write only
 // to <results> and to the system's cache for this program.
 
-setvbuf(stdout, nil, _IOLBF, 0)
+// Parts of macOS print remarks of their own to standard output, in the middle
+// of a line if it comes to that. The answers go where only we write.
+let answers = FileHandle(fileDescriptor: dup(STDOUT_FILENO))
+dup2(STDERR_FILENO, STDOUT_FILENO)
 
 func argument(_ name: String) -> URL? {
     let all = CommandLine.arguments
@@ -27,7 +30,7 @@ func send(_ event: JobEvent) {
         if case .finished = event.kind { send(JobEvent(id: event.id, kind: .failed(Failure(.damaged)))) }
         return
     }
-    print(String(decoding: line, as: UTF8.self))
+    answers.write(line + Data("\n".utf8))
 }
 
 // Gone when the app went away without a word, such as after a crash of its own.

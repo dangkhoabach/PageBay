@@ -2,15 +2,19 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import PageBayCore
+import PDFKit
 
 /// Draws small pictures of pages away from the window.
 actor Thumbnails {
     static let shared = Thumbnails()
 
     struct Facts { let pageCount: Int, isSigned: Bool }
-    private struct Key: Hashable { let path: String, page: Int, size: Int }
+    private struct Key: Hashable { let path: String, page: Int, size: Int, isBare: Bool }
 
     private var documents: [String: (document: CGPDFDocument, drawn: Int)] = [:]
+    /// The same file for PDFKit, which draws notes and boxes too. Only the last
+    /// one with any.
+    private var noted: (path: String, document: PDFDocument, drawn: Int)?
     private var kept: [Key: CGImage] = [:]
     /// Oldest first.
     private var order: [Key] = []
@@ -25,6 +29,7 @@ actor Thumbnails {
         }
         let document = try Self.document(source)
         documents[source.path] = (document, 0)
+        if noted?.path == source.path { noted = nil }
         // Drawn from an older file at the same place.
         for key in order where key.path == source.path { forget(key) }
         order.removeAll { $0.path == source.path }
@@ -47,12 +52,20 @@ actor Thumbnails {
         return document
     }
 
-    /// The page, upright, with its longer side `size` pixels.
-    func picture(of source: Source, page: Int, size: Int) -> CGImage? {
-        let key = Key(path: source.path, page: page, size: size)
+    /// Upright, in points; nil for a picture, whose points say nothing.
+    func size(of source: Source, page number: Int) -> CGSize? {
+        guard !JobRunner.isPicture(source.path), let page = (documents[source.path]?.document ?? (try? Self.document(source)))?.page(at: number) else { return nil }
+        let box = page.getBoxRect(.cropBox)
+        return page.rotationAngle % 180 == 0 ? box.size : CGSize(width: box.height, height: box.width)
+    }
+
+    /// The page, upright, with its longer side `size` pixels, and with its notes
+    /// and boxes unless it is to be bare.
+    func picture(of source: Source, page: Int, size: Int, isBare: Bool = false) -> CGImage? {
+        let key = Key(path: source.path, page: page, size: size, isBare: isBare)
         if let known = kept[key] { return known }
         guard !Task.isCancelled else { return nil }
-        let image = autoreleasepool { JobRunner.isPicture(source.path) ? photo(source.path, page, size) : draw(source, page, size) }
+        let image = autoreleasepool { JobRunner.isPicture(source.path) ? photo(source.path, page, size) : draw(source, page, size, isBare) }
         guard let image else { return nil }
         kept[key] = image
         order.append(key)
@@ -72,7 +85,7 @@ actor Thumbnails {
                                                                kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary)
     }
 
-    private func draw(_ source: Source, _ number: Int, _ size: Int) -> CGImage? {
+    private func draw(_ source: Source, _ number: Int, _ size: Int, _ isBare: Bool) -> CGImage? {
         // An open document keeps the pictures of every page it has drawn.
         if documents[source.path].map({ $0.drawn > 60 }) ?? true { documents[source.path] = (try? Self.document(source)).map { ($0, 0) } }
         documents[source.path]?.drawn += 1
@@ -87,9 +100,23 @@ actor Thumbnails {
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         context.interpolationQuality = .medium
         context.scaleBy(x: scale, y: scale)
+        var notes: CGPDFArrayRef?
+        if !isBare, let dictionary = page.dictionary, CGPDFDictionaryGetArray(dictionary, "Annots", &notes), let notes, CGPDFArrayGetCount(notes) > 0, let page = notedPage(source, number) {
+            page.draw(with: .cropBox, to: context)
+            return context.makeImage()
+        }
         // Never scaled up by this call, so the scaling is done above.
         context.concatenate(page.getDrawingTransform(.cropBox, rect: CGRect(origin: .zero, size: upright), rotate: 0, preserveAspectRatio: true))
         context.drawPDFPage(page)
         return context.makeImage()
+    }
+
+    private func notedPage(_ source: Source, _ number: Int) -> PDFPage? {
+        if noted?.path != source.path || noted!.drawn > 60 {
+            guard let document = PDFDocument(url: URL(fileURLWithPath: source.path)), !document.isLocked || document.unlock(withPassword: source.password ?? "") else { return nil }
+            noted = (source.path, document, 0)
+        }
+        noted?.drawn += 1
+        return noted?.document.page(at: number - 1)
     }
 }

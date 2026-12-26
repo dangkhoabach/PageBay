@@ -74,6 +74,30 @@ final class Samples {
         return url
     }
 
+    /// Two pages as a word processor saves them: a whole font, used by its
+    /// codes for plain letters and by its numbers for the others, each page with
+    /// a name of its own for it.
+    func office(_ name: String, _ lines: [(plain: String, other: String)]) -> URL {
+        let program = try! Data(contentsOf: URL(fileURLWithPath: "/System/Library/Fonts/Supplemental/Arial.ttf")), font = CTFontCreateWithGraphicsFont(CGFont(CGDataProvider(data: program as CFData)!)!, 1000, nil, nil)
+        func glyph(_ letter: Int) -> CGGlyph { var (letter, glyph) = (UInt16(letter), CGGlyph()); CTFontGetGlyphsForCharacters(font, &letter, &glyph, 1); return glyph }
+        func width(_ glyph: CGGlyph) -> Int { var glyph = glyph; return Int(CTFontGetAdvancesForGlyphs(font, .horizontal, &glyph, nil, 1).rounded()) }
+        func hex(_ value: Int) -> String { String(format: "%04X", value) }
+        let facts = "/Type/FontDescriptor/Flags 32/FontBBox[-665 -325 2000 1040]/ItalicAngle 0/Ascent 905/Descent -212/CapHeight 716/StemV 80", hexed = program.map { String(format: "%02X", $0) }.joined() + ">"
+        var parts = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[\(lines.indices.map { "\(4 + $0 * 8) 0 R" }.joined(separator: " "))]/Count \(lines.count)/MediaBox[0 0 595 842]>>", Self.stream("/Filter/ASCIIHexDecode/Length1 \(program.count)", hexed)]
+        for (index, line) in lines.enumerated() {
+            let first = 4 + index * 8, others = Set(line.other.utf16).map(Int.init).sorted()
+            let words = "BT /A 12 Tf 60 700 Td (\(line.plain)) Tj /B 12 Tf 0 -100 Td <\(line.other.utf16.map { hex(Int(glyph(Int($0)))) }.joined())> Tj ET"
+            let table = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Own def /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange \(others.count) beginbfchar \(others.map { "<\(hex(Int(glyph($0))))> <\(hex($0))>" }.joined(separator: " ")) endbfchar endcmap end end"
+            let names = ["PLAIN\(UnicodeScalar(65 + index)!)+ArialMT", "OTHER\(UnicodeScalar(65 + index)!)+ArialMT"]
+            parts += ["<</Type/Page/Parent 2 0 R/Contents \(first + 1) 0 R/Resources<</Font<</A \(first + 2) 0 R/B \(first + 3) 0 R>>>>>>", Self.stream("", words),
+                      "<</Type/Font/Subtype/TrueType/BaseFont/\(names[0])/Encoding/WinAnsiEncoding/FirstChar 32/LastChar 126/Widths[\((32...126).map { "\(width(glyph($0)))" }.joined(separator: " "))]/FontDescriptor \(first + 7) 0 R>>",
+                      "<</Type/Font/Subtype/Type0/BaseFont/\(names[1])/Encoding/Identity-H/DescendantFonts[\(first + 4) 0 R]/ToUnicode \(first + 5) 0 R>>",
+                      "<</Type/Font/Subtype/CIDFontType2/BaseFont/\(names[1])/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>/CIDToGIDMap/Identity/W[\(others.map { "\(glyph($0))[\(width(glyph($0)))]" }.joined())]/FontDescriptor \(first + 6) 0 R>>",
+                      Self.stream("", table), "<<\(facts)/FontName/\(names[1])/FontFile2 3 0 R>>", "<<\(facts)/FontName/\(names[0])/FontFile2 3 0 R>>"]
+        }
+        return raw(name, parts)
+    }
+
     /// Pages that are pictures of text, like a scanner makes them.
     func scan(_ name: String, pages: Int = 1, resolution: Double = 200, colour: Bool = false, rotation: Int = 0, lossless: Bool = false) -> URL {
         let url = url(name), document = PDFDocument()
@@ -112,6 +136,32 @@ final class Samples {
         context.endPage()
         context.closePDF()
         return url
+    }
+
+    /// A table over three pages, with its head on each.
+    func longTable(_ name: String) -> URL {
+        let url = url(name), context = CGContext(url as CFURL, mediaBox: nil, nil)!
+        for page in 0..<3 {
+            var box = CGRect(x: 0, y: 0, width: 595, height: 842)
+            context.beginPage(mediaBox: &box)
+            Self.table([["STT", "Mã hàng", "Số tiền"]] + (1...28).map { row in ["\(page * 28 + row)", "00\(page * 28 + row)", "\(page * 28 + row).250.000,50"] }, widths: [50, 150, 200], at: CGPoint(x: 72, y: 770), in: context)
+            context.endPage()
+        }
+        context.closePDF()
+        return url
+    }
+
+    /// A part of a file that is a ZIP archive.
+    static func part(_ name: String, of file: URL) throws -> String {
+        let tool = Process(), pipe = Pipe()
+        tool.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        tool.arguments = ["-p", file.path, name]
+        tool.standardOutput = pipe
+        try tool.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        tool.waitUntilExit()
+        guard tool.terminationStatus == 0 else { throw CocoaError(.fileReadCorruptFile) }
+        return String(decoding: data, as: UTF8.self)
     }
 
     static func write(_ text: String, _ x: Double, _ y: Double, _ font: String = "TimesNewRomanPSMT", _ size: Double = 13, in context: CGContext) {

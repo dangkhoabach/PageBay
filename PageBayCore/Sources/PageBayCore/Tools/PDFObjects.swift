@@ -1,24 +1,27 @@
 import CoreGraphics
+import CryptoKit
 import Foundation
 
 /// The objects of a file as qpdf's JSON gives them, to find what a page uses
 /// and to write replacements back.
 struct PDFObjects {
     private let header: [String: Any]
-    private let objects: [String: Any]
+    let objects: [String: Any]
     let pages: [String]
     /// The file these are the objects of: the one asked about, or a mended
     /// copy of it.
     private var file: URL
-    private let isMended: Bool
+    let isMended: Bool
 
     /// With a name for `streams`, their data is written to files that begin
-    /// with it.
-    init(of file: URL, with qpdf: QPDF, in folder: URL, streams: String? = nil) throws {
-        let question = ["--json=2", "--json-key=qpdf", "--json-key=pages"]
+    /// with it. A file that is `asIs` is not mended; `isMended` then says that
+    /// it would have to be.
+    init(of file: URL, with qpdf: QPDF, in folder: URL, streams: String? = nil, password: String? = nil, asIs: Bool = false) throws {
+        let key = password.map { ["--password=" + $0] } ?? []
+        let question = key + ["--json=2", "--json-key=qpdf", "--json-key=pages"]
             + (streams.map { ["--json-stream-data=file", "--json-stream-prefix=" + folder.appendingPathComponent($0).path] } ?? [])
-        var file = file, (data, isDamaged) = try qpdf.ask(question + [file.path], in: folder)
-        if isDamaged {
+        var file = file, (data, isDamaged, isRebuilt) = try qpdf.ask(question + [file.path], in: folder)
+        if isDamaged, !asIs {
             // qpdf mends a file when it comes across the damage. Among objects
             // that are being replaced it does not, and others get lost.
             let mended = folder.appendingPathComponent("mended-\(UUID().uuidString).pdf")
@@ -26,7 +29,7 @@ struct PDFObjects {
             (file, data) = (mended, try qpdf.run(question + [mended.path], in: folder))
         }
         self.file = file
-        isMended = isDamaged
+        isMended = asIs ? isRebuilt : isDamaged
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let parts = root["qpdf"] as? [Any], parts.count == 2,
               let header = parts[0] as? [String: Any], let objects = parts[1] as? [String: Any],
@@ -56,12 +59,31 @@ struct PDFObjects {
         return [:]
     }
 
+    /// Of what a stream may use, only what it does. Some names count without
+    /// being called.
+    func used(by content: ContentStream, of resources: [String: Any]) -> [String: Any] {
+        var names: Set<String> = []
+        func collect(_ operand: ContentStream.Operand) {
+            switch operand {
+            case .name(let name): names.insert("/" + name)
+            case .array(let items): items.forEach(collect)
+            case .dictionary(let items): items.values.forEach(collect)
+            default: break
+            }
+        }
+        content.commands.forEach { $0.operands.forEach(collect) }
+        return ["/ColorSpace", "/ExtGState", "/Font", "/Pattern", "/Shading", "/XObject"].reduce(into: [:]) { kept, kind in
+            let own = (dictionary(resources[kind]) ?? [:]).filter { names.contains($0.key) || $0.key.hasPrefix("/Default") }
+            if !own.isEmpty { kept[kind] = own }
+        }
+    }
+
     /// A signature names the bytes it covers.
     var isSigned: Bool {
         objects.values.contains { (($0 as? [String: Any])?["value"] as? [String: Any])?["/ByteRange"] != nil }
     }
 
-    private var trailer: [String: Any] { (objects["trailer"] as? [String: Any])?["value"] as? [String: Any] ?? [:] }
+    var trailer: [String: Any] { (objects["trailer"] as? [String: Any])?["value"] as? [String: Any] ?? [:] }
 
     /// Text as the file means it. qpdf marks how it was written.
     func text(_ item: Any?) -> String? {
@@ -74,7 +96,7 @@ struct PDFObjects {
 
     /// What the file says about itself, in any of the places for it.
     var details: [String] {
-        let names = (dictionary(trailer["/Info"]) ?? [:]).keys.map { String($0.dropFirst()) }.sorted()
+        let names = information.keys.map { String($0.dropFirst()) }.sorted()
         return names + (hidden.isEmpty ? [] : ["Metadata"])
     }
 
@@ -116,6 +138,19 @@ struct PDFObjects {
     var withoutDetails: [String: Change] {
         var changes = hidden
         if trailer["/Info"] != nil { changes["trailer"] = .value(trailer.filter { $0.key != "/Info" }) }
+        return changes
+    }
+
+    var information: [String: Any] { dictionary(trailer["/Info"]) ?? [:] }
+
+    /// The document's hidden description goes: it says the old things again.
+    func describing(_ about: About) -> [String: Change] {
+        var facts = information
+        for (key, text) in ["/Title": about.title, "/Author": about.author, "/Subject": about.subject, "/Keywords": about.keywords] { facts[key] = text.isEmpty ? nil : "u:" + text }
+        facts["/ModDate"] = "u:" + About.text(Date())
+        let reference = trailer["/Info"] as? String ?? "\(highestNumber + 1) 0 R"
+        var changes: [String: Change] = [reference: .value(facts), "trailer": .value(trailer.merging(["/Info": reference]) { $1 })]
+        if let catalogReference, catalog["/Metadata"] != nil { changes[catalogReference] = .value(catalog.filter { $0.key != "/Metadata" }) }
         return changes
     }
 
@@ -231,6 +266,56 @@ struct PDFObjects {
         try qpdf.run(arguments + ["--object-streams=generate"] + options + [output.path], in: folder)
     }
 
+    // MARK: - What a file has twice
+
+    /// Every object, a stream by its dictionary.
+    var all: [(reference: String, item: Any, isStream: Bool)] {
+        objects.compactMap { key, object in
+            guard key.hasPrefix("obj:"), let object = object as? [String: Any] else { return nil }
+            let stream = (object["stream"] as? [String: Any])?["dict"]
+            return (stream ?? object["value"]).map { (String(key.dropFirst(4)), $0, stream != nil) }
+        }
+    }
+
+    /// The data of some streams as they are in the file, summed up.
+    func sums(of references: [String], _ qpdf: QPDF, in folder: URL) throws -> [String: String] {
+        let prefix = "stream-\(UUID().uuidString)"
+        let answer = try qpdf.run(["--json=2", "--json-key=qpdf", "--json-stream-data=file", "--decode-level=none", "--json-stream-prefix=" + folder.appendingPathComponent(prefix).path]
+            + references.map { "--json-object=" + $0.dropLast(2).replacingOccurrences(of: " ", with: ",") } + [file.path], in: folder)
+        guard let root = try? JSONSerialization.jsonObject(with: answer) as? [String: Any], let parts = root["qpdf"] as? [Any], let found = parts.last as? [String: Any] else { throw Failure(.toolFailed, "qpdf's description of the file") }
+        return found.reduce(into: [:]) { sums, object in
+            guard object.key.hasPrefix("obj:"), let stream = (object.value as? [String: Any])?["stream"] as? [String: Any], let name = stream["datafile"] as? String else { return }
+            sums[String(object.key.dropFirst(4))] = (try? Data(contentsOf: URL(fileURLWithPath: name))).map { SHA256.hash(data: $0).description }
+            try? FileManager.default.removeItem(atPath: name)
+        }
+    }
+
+    /// The objects that refer to something else once references are renamed.
+    func changing(_ renamed: (String) -> String) -> [String: Change] {
+        var hasChanged = false
+        func changed(_ item: Any) -> Any {
+            switch item {
+            case let text as String:
+                guard text.hasSuffix(" R") else { return text }
+                let new = renamed(text)
+                hasChanged = hasChanged || new != text
+                return new
+            case let items as [Any]: return items.map(changed)
+            case let items as [String: Any]: return items.mapValues(changed)
+            default: return item
+            }
+        }
+        var changes = all.reduce(into: [String: Change]()) { changes, object in
+            hasChanged = false
+            let new = changed(object.item)
+            if hasChanged { changes[object.reference] = object.isStream ? .dictionary(new as? [String: Any] ?? [:]) : .value(new) }
+        }
+        hasChanged = false
+        let new = changed(trailer)
+        if hasChanged { changes["trailer"] = .value(new) }
+        return changes
+    }
+
     // MARK: - Objects of another file
 
     /// Free from here on.
@@ -238,10 +323,20 @@ struct PDFObjects {
         objects.keys.compactMap { $0.hasPrefix("obj:") ? Int($0.dropFirst(4).prefix { $0 != " " }) : nil }.max() ?? 0
     }
 
+    /// Fonts of a file macOS has just written whose "N" is an "Ị".
+    private var faultyFonts: [(key: String, first: Int, last: Int)] {
+        objects.compactMap { key, object in
+            guard let font = (object as? [String: Any])?["value"] as? [String: Any], (font["/BaseFont"] as? String)?.hasSuffix(MacFault.font) == true, font["/ToUnicode"] == nil, font["/Encoding"] as? String == "/MacRomanEncoding",
+                  let first = value(font["/FirstChar"]) as? Int, let widths = value(font["/Widths"]) as? [Any], (0...255).contains(first), first + widths.count <= 256, widths.indices.contains(0x4E - first),
+                  MacFault.isNarrow((value(widths[0x4E - first]) as? NSNumber)?.doubleValue) else { return nil }
+            return (String(key.dropFirst(4)), first, first + widths.count - 1)
+        }
+    }
+
     /// The objects of another file under numbers that are free here, and what
     /// turns a reference of that file into one of this.
-    func taking(_ other: PDFObjects) -> (changes: [String: Change], moved: (Any) -> Any) {
-        let free = highestNumber
+    func taking(_ other: PDFObjects, above free: Int? = nil) -> (changes: [String: Change], moved: (Any) -> Any) {
+        let free = free ?? highestNumber
         func number(_ reference: String) -> Int? { reference.wholeMatch(of: /(\d+) \d+ R/).flatMap { Int($0.1) } }
         func moved(_ item: Any) -> Any {
             switch item {
@@ -258,6 +353,12 @@ struct PDFObjects {
                 guard let dictionary = moved(stream["dict"] ?? [:]) as? [String: Any], let data = stream["datafile"] as? String else { continue }
                 changes[reference] = .stream(dictionary, data: URL(fileURLWithPath: data))
             } else if let value = object["value"] { changes[reference] = .value(moved(value)) }
+        }
+        for (index, font) in other.faultyFonts.enumerated() {
+            let file = other.file.deletingLastPathComponent().appendingPathComponent("letters-\(UUID().uuidString)"), table = "\(free + other.highestNumber + 1 + index) 0 R"
+            guard let reference = moved(font.key) as? String, case .value(let value)? = changes[reference], let own = value as? [String: Any], (try? MacFault.table(from: font.first, to: font.last).write(to: file)) != nil else { continue }
+            changes[table] = .stream([:], data: file)
+            changes[reference] = .value(own.merging(["/ToUnicode": table]) { $1 })
         }
         return (changes, moved)
     }
@@ -279,7 +380,8 @@ struct PDFObjects {
     /// Lays the only thing drawn on each page of `other` over a page of this
     /// file. What a page draws itself stays as it is, byte for byte.
     func laying(_ other: PDFObjects, over places: [(page: Int, transform: CGAffineTransform, size: CGSize)], in folder: URL) throws -> [String: Change] {
-        var (changes, references) = try drawings(of: other, places.map { ($0.transform, $0.size) }), next = highestNumber + other.highestNumber
+        var (changes, references) = try drawings(of: other, places.map { ($0.transform, $0.size) })
+        var next = changes.keys.compactMap { Int($0.prefix { $0 != " " }) }.reduce(highestNumber, max)
         func add(_ words: String) throws -> String {
             next += 1
             let file = folder.appendingPathComponent("words-\(next)")

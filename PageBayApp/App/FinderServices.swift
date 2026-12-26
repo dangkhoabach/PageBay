@@ -35,5 +35,12 @@ final class FinderServices: NSObject {
 
 extension PageBayCore.Settings {
     var reading: Job.Action { .recognise(languages: readingLanguages, fixTones: fixTones) }
-    var word: Job.Action { .word(languages: readingLanguages, fixTones: fixTones) }
+    func export(_ format: ExportFormat) -> Job.Action {
+        switch format {
+        case .word: .word(languages: readingLanguages, fixTones: fixTones)
+        case .excel: .excel(languages: readingLanguages, fixTones: fixTones)
+        case .web: .web(languages: readingLanguages, fixTones: fixTones)
+        case .markdown: .markdown(languages: readingLanguages, fixTones: fixTones)
+        }
+    }
 }

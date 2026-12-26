@@ -16,6 +16,8 @@ struct StoryItem {
     var frame: CGRect
     /// Not in the order of reading: over or under other things.
     var isFloating = false
+    /// In front of the words.
+    var isOver = false
 
     var text: StoryText? { if case .text(let text) = content { text } else { nil } }
 }
@@ -26,6 +28,9 @@ struct StoryRun: Equatable {
     var link: String?
     /// The number of a footnote, once it is known to be one.
     var note: Int?
+    /// The colour of a marker over it.
+    var shade: [Double] = []
+    var isStruck = false
 }
 
 struct StoryText {
@@ -55,8 +60,10 @@ struct StoryText {
     /// May say which page it is.
     var isNumber = true
     var isInCell = false
-    /// How wide its letters are, of 100, to break where the page does.
-    var stretch = 100
+    /// How many letters each of its lines had.
+    var lengths: [Int] = []
+    /// Room after each letter, in points, to break where the page does.
+    var spacing = 0.0
 
     var string: String { runs.map(\.text).joined() }
 }
@@ -93,8 +100,11 @@ struct PageStory {
     private let layout: PageLayout
     private let page: PageGlyphs
     private let links: [(frame: CGRect, target: String)]
+    private let marks: [PageNotes.Mark]
 
-    init(_ source: CGPDFPage, scanFont: String?, media: (PagePicture) throws -> String) throws {
+    /// `drawn` has what people drew on the page, by itself. Without `media`,
+    /// only words count.
+    init(_ source: CGPDFPage, scanFont: String?, notes: PageNotes.Page? = nil, drawn: CGPDFPage? = nil, media: ((PagePicture) throws -> String)?) throws {
         layout = PageLayout(source, scanFont: scanFont, isTurned: true)
         page = layout.page
         size = page.size
@@ -103,9 +113,11 @@ struct PageStory {
         let isScan = hasHidden && page.pictures.reduce(0) { $0 + $1.frame.intersection(sheet).area } > sheet.area * 0.5
         self.isScan = isScan
         links = Self.links(of: source, page.transform)
+        let transform = page.transform
+        marks = (notes?.marks ?? []).map { PageNotes.Mark(kind: $0.kind, frame: $0.frame.applying(transform), ink: $0.ink) }
 
         var usedRules = Set(layout.underlines.keys)
-        let grids = tables(&usedRules)
+        let grids = Self.tables(of: layout, isScan: isScan, &usedRules)
         var texts = layout.paragraphs.flatMap(halves).compactMap { paragraph -> StoryItem? in
             // Words behind a picture of something else say nothing. A mark
             // across the page is not part of its text.
@@ -113,23 +125,39 @@ struct PageStory {
             let cell = isScan ? nil : grids.lazy.flatMap(\.table.cells).first { $0.frame.contains(CGPoint(x: (paragraph.lines[0].left + paragraph.lines[0].right) / 2, y: paragraph.lines[0].base)) }
             return text(paragraph, in: cell?.frame)
         }
+        var marks: [CGRect] = []
         if isScan {
-            // A signature is not words, whatever was read from it.
-            for item in texts where item.text!.size > layout.scanSize * 1.6 && item.text!.string.count < 13 && item.text!.string.contains(where: \.isLowercase) && item.text!.angle == 0 && !grids.contains(where: { $0.frame.intersects(item.frame) }) {
-                let area = item.frame.insetBy(dx: -item.frame.height * 0.5, dy: -item.frame.height * 0.3).intersection(sheet)
-                guard let picture = PagePicture(area, of: source, transform: page.transform) else { continue }
-                items.append(StoryItem(content: .picture(name: try media(picture)), frame: area))
+            let wide = texts.filter { $0.frame.width > size.width * 0.4 }, left = wide.map(\.frame.minX).min() ?? 0, right = wide.map(\.frame.maxX).max() ?? size.width
+            func isFree(_ item: StoryItem) -> Bool { item.text!.angle == 0 && !grids.contains { $0.frame.intersects(item.frame) } }
+            // Lies on the page as a picture: a mark in the margin that reaches
+            // into the text, and what a pen wrote. That is not words, whatever
+            // was read from it.
+            func take(_ item: StoryItem, _ area: CGRect) {
                 texts.removeAll { $0.frame == item.frame }
+                var area = area
+                while let index = marks.firstIndex(where: { $0.intersects(area) }) { area = area.union(marks.remove(at: index)) }
+                marks.append(area)
+            }
+            for item in texts where isFree(item) && item.frame.minX < left - 12 && item.frame.maxX > left + 2 && item.frame.width < size.width * 0.3 { take(item, item.frame.insetBy(dx: -4, dy: -6)) }
+            for item in texts where isFree(item) && item.text!.size > layout.scanSize * 1.6 && item.text!.string.count < 13 && (item.text!.string.contains(where: \.isLowercase) || !item.text!.string.contains(where: \.isLetter)) {
+                take(item, item.frame.insetBy(dx: -item.frame.height * 0.5, dy: -item.frame.height * 0.3))
+            }
+            // Single words of the seal around it.
+            for item in texts where isFree(item) && item.text!.string.count < 8 && !item.text!.string.contains(" ") && item.text!.string.allSatisfy(\.isUppercase) && marks.contains(where: { $0.insetBy(dx: -40, dy: -40).intersects(item.frame) }) { take(item, item.frame.insetBy(dx: -2, dy: -2)) }
+            for area in marks.map({ $0.intersection(sheet) }) {
+                guard let media, let picture = PagePicture(area, of: source, transform: page.transform) else { continue }
+                items.append(StoryItem(content: .picture(name: try media(picture)), frame: area, isFloating: true))
             }
             // Pieces of a stamp or of the next sheet at the side.
-            let wide = texts.filter { $0.frame.width > size.width * 0.4 }
-            if let left = wide.map(\.frame.minX).min(), let right = wide.map(\.frame.maxX).max() { texts.removeAll { item in item.frame.width < 60 && !grids.contains { $0.frame.contains(item.frame.origin) } && (item.frame.minX > right - 2 || item.frame.maxX < left + 2) } }
+            texts.removeAll { $0.frame.width < 60 && isFree($0) && !wide.isEmpty && ($0.frame.minX > right - 2 || $0.frame.maxX < left + 2) }
         }
 
         // Drawings: what lies close together is one picture, with its words.
         var drawings: [CGRect] = []
+        // The line around a box is not worth more than the words in it.
+        let boxes = (notes?.boxes ?? []).map { $0.applying(page.transform).insetBy(dx: -3, dy: -3) }
         if !isScan {
-            for curve in page.curves where !grids.contains(where: { $0.frame.insetBy(dx: -4, dy: -4).contains(curve) }) && curve.width < size.width * 0.95 {
+            for curve in page.curves where !boxes.contains(where: { $0.contains(curve) }) && !grids.contains(where: { $0.frame.insetBy(dx: -4, dy: -4).contains(curve) }) && curve.width < size.width * 0.95 {
                 var area = curve.insetBy(dx: -3, dy: -3)
                 while let index = drawings.firstIndex(where: { $0.intersects(area) }) { area = area.union(drawings.remove(at: index)) }
                 drawings.append(area)
@@ -140,11 +168,11 @@ struct PageStory {
             }
         }
         for area in drawings {
-            guard let picture = PagePicture(area, of: source, transform: page.transform) else { continue }
+            guard let media, let picture = PagePicture(area, of: source, transform: page.transform) else { continue }
             texts.removeAll { area.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
             items.append(StoryItem(content: .picture(name: try media(picture)), frame: area))
         }
-        if !isScan {
+        if !isScan, let media {
             for picture in page.pictures {
                 let frame = picture.frame.intersection(sheet)
                 guard frame.width > 4, frame.height > 4, !drawings.contains(where: { $0.contains(CGPoint(x: frame.midX, y: frame.midY)) }), items.count < 400 else { continue }
@@ -171,9 +199,23 @@ struct PageStory {
         }
         items += texts.filter { Int($0.text!.angle.rounded()) == 0 }
 
+        // What people drew is one picture where it overlaps.
+        if let drawn, let notes, let media {
+            var areas: [CGRect] = []
+            for drawing in notes.drawings {
+                var area = drawing.applying(page.transform)
+                while let index = areas.firstIndex(where: { $0.intersects(area) }) { area = area.union(areas.remove(at: index)) }
+                areas.append(area)
+            }
+            for area in areas.map({ $0.intersection(sheet) }) where area.width > 1 && area.height > 1 {
+                guard let picture = PagePicture(area, of: drawn, transform: page.transform) else { continue }
+                items.append(StoryItem(content: .picture(name: try media(picture)), frame: area, isFloating: true, isOver: true))
+            }
+        }
+
         for (index, rule) in layout.rules.enumerated() where !usedRules.contains(index) && rule.isLevel && abs(rule.start.x - rule.end.x) > 12 {
             let frame = CGRect(x: min(rule.start.x, rule.end.x), y: rule.start.y, width: abs(rule.start.x - rule.end.x), height: 0.5)
-            guard sheet.contains(frame), !drawings.contains(where: { $0.intersects(frame) }) else { continue }
+            guard sheet.contains(frame), !(drawings + marks).contains(where: { $0.intersects(frame) }) else { continue }
             if items.contains(where: { if case .rule = $0.content { abs($0.frame.minY - frame.minY) < 0.8 && $0.frame.minX < frame.maxX + 2 && $0.frame.maxX > frame.minX - 2 } else { false } }) { continue }
             items.append(StoryItem(content: .rule(width: rule.width, ink: rule.ink), frame: frame))
         }
@@ -205,27 +247,44 @@ struct PageStory {
         // Lines as wide as each other do not tell that they are in the middle;
         // the cell around them does.
         if let cell, paragraph.angle == 0, paragraph.lines.allSatisfy({ $0.left - cell.minX > 10 && abs($0.left - cell.minX - cell.maxX + $0.right) < 5 }) { paragraph.alignment = .center }
-        var runs: [StoryRun] = []
+        var runs: [StoryRun] = [], lengths = paragraph.lines.map { _ in 0 }
         let letters = layout.letters(of: paragraph), size = paragraph.lines.map(\.size).sorted()[paragraph.lines.count / 2]
         for (index, letter) in letters.enumerated() where letter.text != "\u{FFFD}" {
             var style = letter.style, letter = letter
             // Titles are broken where someone wanted them to be.
             if paragraph.alignment == .center, letter.text == " ", index + 1 < letters.count, letters[index + 1].line != letter.line { letter.text = "\n" }
             style.paint = nil
-            let link = letter.glyphs.first.flatMap { index -> String? in
-                let glyph = page.glyphs[index]
-                return links.isEmpty ? nil : links.first { $0.frame.contains(CGPoint(x: (glyph.origin.x + glyph.end.x) / 2, y: glyph.origin.y + glyph.size * 0.2)) }?.target
+            lengths[letter.line] += letter.text.unicodeScalars.count { !$0.properties.isWhitespace }
+            var run = StoryRun(text: letter.text, style: style)
+            if let glyph = letter.glyphs.first.map({ page.glyphs[$0] }), !(links.isEmpty && marks.isEmpty) {
+                let middle = CGPoint(x: (glyph.origin.x + glyph.end.x) / 2, y: glyph.origin.y + glyph.size * 0.2)
+                run.link = links.first { $0.frame.contains(middle) }?.target
+                for mark in marks where mark.frame.contains(middle) {
+                    switch mark.kind {
+                    case .highlight: run.shade = mark.ink
+                    case .underline: run.style.isUnderlined = true
+                    case .strike: run.isStruck = true
+                    }
+                }
+            } else if let last = runs.last {
+                // A space that is only a distance is like the words around it.
+                (run.shade, run.isStruck) = (last.shade, last.isStruck)
             }
-            if var last = runs.last, last.link == link, last.style == style || (letter.text == " " || letter.text == "\n") && last.style.isUnderlined == style.isUnderlined {
+            if var last = runs.last, last.link == run.link, last.shade == run.shade, last.isStruck == run.isStruck, last.style == run.style || (letter.text == " " || letter.text == "\n") && last.style.isUnderlined == run.style.isUnderlined {
                 last.text += letter.text
                 runs[runs.count - 1] = last
-            } else { runs.append(StoryRun(text: letter.text, style: style, link: link)) }
+            } else { runs.append(run) }
         }
         guard runs.contains(where: { !$0.text.allSatisfy(\.isWhitespace) }) else { return nil }
         let left = paragraph.lines.map(\.left).min()!, right = paragraph.lines.map(\.right).max()!
         let frame = CGRect(x: left, y: paragraph.bottom, width: right - left, height: paragraph.top - paragraph.bottom).applying(CGAffineTransform(rotationAngle: paragraph.angle * .pi / 180))
-        let text = StoryText(runs: runs, alignment: paragraph.alignment, inkLeft: left, inkRight: right, left: paragraph.left, right: paragraph.right, indent: paragraph.indent, leading: paragraph.leading, size: size, lineCount: paragraph.lines.count,
+        var text = StoryText(runs: runs, alignment: paragraph.alignment, inkLeft: left, inkRight: right, left: paragraph.left, right: paragraph.right, indent: paragraph.indent, leading: paragraph.leading, size: size, lineCount: paragraph.lines.count,
                              firstBase: paragraph.lines[0].base, lastBase: paragraph.lines.last!.base, isFull: paragraph.lines.last!.right > paragraph.right - size * 3, angle: paragraph.angle)
+        text.lengths = lengths
+        // As far as all of them go together: a little too much on each line
+        // would push the last one off the page.
+        let mean = (text.firstBase - text.lastBase) / Double(max(1, text.lineCount - 1))
+        if text.lineCount > 1, abs(mean / text.leading - 1) < 0.08 { text.leading = mean }
         return StoryItem(content: .text(text), frame: frame)
     }
 
@@ -261,7 +320,8 @@ struct PageStory {
     private struct Line { var place: Double, from: Double, to: Double, width: Double, rules: [Int] }
 
     /// Lines that meet and make cells.
-    private func tables(_ used: inout Set<Int>) -> [(frame: CGRect, table: StoryTable)] {
+    static func tables(of layout: PageLayout, isScan: Bool, _ used: inout Set<Int>) -> [(frame: CGRect, table: StoryTable)] {
+        let size = layout.page.size
         func lines(isLevel: Bool) -> [Line] {
             var lines: [Line] = []
             let found = layout.rules.indices.filter { !used.contains($0) && (isLevel ? layout.rules[$0].isLevel : layout.rules[$0].isUpright) }.map { index -> Line in

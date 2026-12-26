@@ -35,20 +35,26 @@ public final class JobRunner {
     }
 
     private func perform(_ job: Job, in workspace: Workspace, progress: @escaping (Int, Int) -> Void) throws -> Outcome {
-        guard let first = job.sources.first else { throw Failure(.nothingSelected) }
         var outcome = Outcome()
         let output = workspace.url("result.pdf")
 
-        switch job.action {
-        case .inspect:
-            outcome.inspection = try workspace.inspect(workspace.open(first, as: "source"))
-
-        case .assemble(let pages, let titles):
-            let files = try job.sources.enumerated().map { index, source in
+        // Empty pages come from nowhere.
+        if case .assemble(let pages, let titles) = job.action {
+            var files = try job.sources.enumerated().map { index, source in
                 try Self.isPicture(source.path) ? openPicture(source, index, in: workspace) : workspace.open(source, as: "source-\(index)")
             }
-            try workspace.assemble(pages, from: files, signposts: files.map(workspace.signposts), titles: titles, to: output)
+            let picks = try workspace.withBlanks(pages, &files)
+            try workspace.assemble(picks, from: files, signposts: files.map(workspace.signposts), titles: titles, to: output)
             outcome.files = [output.path]
+            return outcome
+        }
+        guard let first = job.sources.first else { throw Failure(.nothingSelected) }
+
+        switch job.action {
+        case .assemble: break
+
+        case .inspect:
+            outcome.inspection = try workspace.inspect(workspace.open(first, as: "source"))
 
         case .split(let groups):
             guard !groups.isEmpty else { throw Failure(.nothingSelected) }
@@ -121,8 +127,12 @@ public final class JobRunner {
                 outcome.files = [output.path]
             }
 
-        case .setPassword(let password):
-            try workspace.encrypt(workspace.open(first, as: "source"), password: password, to: output)
+        case .lock(let lock):
+            try workspace.lock(workspace.open(first, as: "source"), lock, to: output)
+            outcome.files = [output.path]
+
+        case .describe(let about):
+            try workspace.describe(workspace.open(first, as: "source"), as: about, to: output)
             outcome.files = [output.path]
 
         case .clean(let information, let flatten):
@@ -135,7 +145,7 @@ public final class JobRunner {
 
         case .redact(let redactions, let languages, let fixTones):
             if !languages.isEmpty { lastRecognition = Date() }
-            try workspace.redact(workspace.open(first, as: "source"), redactions, languages: languages,
+            outcome.keptSharp = try workspace.redact(workspace.open(first, as: "source"), redactions, languages: languages,
                                  fixer: fixTones && languages.contains { $0.hasPrefix("vi") } ? fixer : nil, to: output, progress: progress)
             outcome.files = [output.path]
 
@@ -153,15 +163,36 @@ public final class JobRunner {
             try workspace.fill(workspace.open(first, as: "source"), values, to: output)
             outcome.files = [output.path]
 
+        case .boxes:
+            outcome.boxes = try workspace.boxes(of: workspace.open(first, as: "source"))
+
+        case .setBoxes(let boxes, let removed):
+            try workspace.setBoxes(workspace.open(first, as: "source"), boxes, removed: removed, to: output)
+            outcome.files = [output.path]
+
+        case .suggestBoxes(let pages):
+            outcome.boxes = try workspace.suggestBoxes(workspace.open(first, as: "source"), pages: pages, progress: progress)
+
         case .paragraphs(let number):
             guard let page = CGPDFDocument(try workspace.open(first, as: "source").url as CFURL)?.page(at: number) else { throw Failure(.badRange) }
             outcome.paragraphs = PageLayout(page).blocks
+
+        case .occurrences(let words, let wholeWords):
+            outcome.occurrences = try workspace.occurrences(of: words, wholeWords: wholeWords, in: workspace.open(first, as: "source"), progress: progress)
 
         case .edit(let edits):
             outcome.notes = try workspace.edit(workspace.open(first, as: "source"), edits, to: output)
             outcome.files = [output.path]
 
-        case .word(let languages, let fixTones):
+        case .pictures(let number):
+            guard let page = CGPDFDocument(try workspace.open(first, as: "source").url as CFURL)?.page(at: number) else { throw Failure(.badRange) }
+            outcome.pictures = PageGlyphs(page).shownPictures.map(\.block)
+
+        case .editPictures(let edits):
+            try workspace.edit(workspace.open(first, as: "source"), edits, to: output)
+            outcome.files = [output.path]
+
+        case .word(let languages, let fixTones), .excel(let languages, let fixTones), .web(let languages, let fixTones), .markdown(let languages, let fixTones):
             var file = try workspace.open(first, as: "source")
             if !languages.isEmpty {
                 let read = workspace.url("read.pdf")
@@ -172,12 +203,35 @@ public final class JobRunner {
                     outcome.recognition = result
                 }
             }
-            let word = workspace.url("result.docx")
-            outcome.files = try workspace.writeWord(of: file, to: word, progress: progress) ? [word.path] : []
+            let (kind, write) = switch job.action {
+            case .excel: ("xlsx", workspace.writeExcel)
+            case .web: ("html", workspace.writeWeb)
+            case .markdown: ("md", workspace.writeMarkdown)
+            default: ("docx", workspace.writeWord)
+            }
+            let made = workspace.url("result." + kind)
+            outcome.files = try write(file, made, progress) ? [made.path] : []
 
         case .archive:
             try workspace.archive(workspace.open(first, as: "source"), to: output, progress: progress)
             outcome.files = [output.path]
+
+        case .signatures:
+            outcome.signatures = try workspace.signatures(of: workspace.open(first, as: "source"), first)
+
+        case .prepareSignature(let request):
+            try workspace.prepareSignature(request, in: workspace.open(first, as: "source"), first, to: output)
+            outcome.files = [output.path]
+
+        case .annotations:
+            outcome.annotations = try workspace.annotations(of: workspace.open(first, as: "source"))
+
+        case .annotate(let annotations):
+            try workspace.annotate(workspace.open(first, as: "source"), with: annotations, to: output)
+            outcome.files = [output.path]
+
+        case .headings:
+            outcome.annotations = try Annotations(outline: workspace.headings(of: workspace.open(first, as: "source"), progress: progress))
         }
         return outcome
     }

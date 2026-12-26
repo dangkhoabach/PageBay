@@ -14,6 +14,8 @@ struct ContentStream {
 
         var number: Double? { if case .number(let value) = self { value } else { nil } }
         var name: String? { if case .name(let value) = self { value } else { nil } }
+        /// A string of nothing, or a list without any other.
+        var isEmpty: Bool { if case .string(let bytes) = self { bytes.isEmpty } else if case .array(let items) = self { items.allSatisfy(\.isEmpty) } else { true } }
     }
 
     struct Command {
@@ -39,8 +41,9 @@ struct ContentStream {
             switch token {
             case .operand(let operand): operands.append(operand)
             case .word("BI"):
-                reader.skipPicture()
-                commands.append(Command(name: "BI", operands: [], range: reader.tokenStart..<reader.place))
+                // Its entries stand for the operands.
+                let facts = reader.skipPicture()
+                commands.append(Command(name: "BI", operands: [.dictionary(facts)], range: reader.tokenStart..<reader.place))
                 operands = []
             case .word(let name):
                 commands.append(Command(name: name, operands: operands, range: start..<reader.place))
@@ -50,17 +53,19 @@ struct ContentStream {
     }
 
     /// The stream with some of its commands written anew.
-    func replacing(_ changes: [Int: String]) -> Data {
+    func replacing(_ changes: [Int: Data]) -> Data {
         var result = Data(capacity: bytes.count), place = 0
         for index in changes.keys.sorted() {
             let range = commands[index].range
             result.append(contentsOf: bytes[place..<range.lowerBound])
-            result.append(contentsOf: Array(changes[index]!.utf8))
+            result.append(changes[index]!)
             place = range.upperBound
         }
         result.append(contentsOf: bytes[place...])
         return result
     }
+
+    func words(of command: Int) -> Data { Data(bytes[commands[command].range]) }
 
     // MARK: - Reading
 
@@ -239,19 +244,21 @@ struct ContentStream {
         }
 
         /// Past a picture written into the stream itself, to after its "EI".
-        mutating func skipPicture() {
-            while case .operand? = next(1) {}
+        mutating func skipPicture() -> [String: Operand] {
+            var facts: [String: Operand] = [:], key: String?
+            while case .operand(let item)? = next(1) { if let known = key { (facts[known], key) = (item, nil) } else { key = item.name } }
             // Now behind "ID" and the one space after it.
             place += 1
             while place + 1 < bytes.count {
                 if bytes[place] == UInt8(ascii: "E"), bytes[place + 1] == UInt8(ascii: "I"), place > 0, Self.isSpace(bytes[place - 1]),
                    place + 2 >= bytes.count || Self.isSpace(bytes[place + 2]), isText(after: place + 2) {
                     place += 2
-                    return
+                    return facts
                 }
                 place += 1
             }
             place = bytes.count
+            return facts
         }
 
         /// The data of a picture may hold an "EI" of its own.

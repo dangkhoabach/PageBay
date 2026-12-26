@@ -78,7 +78,7 @@ import Testing
     }
 
     @Test func aLockedFileIsKeptWithoutItsPassword() throws {
-        let locked = try run(samples.text("a.pdf", pages: 1).path, .setPassword("abc"))[0]
+        let locked = try run(samples.text("a.pdf", pages: 1).path, .lock(Lock(password: "abc")))[0]
         let result = try run(locked, .archive, password: "abc")[0]
         #expect(PDFDocument(url: URL(fileURLWithPath: result))?.isEncrypted == false && pageText(result).contains(Samples.sentences[0]))
     }

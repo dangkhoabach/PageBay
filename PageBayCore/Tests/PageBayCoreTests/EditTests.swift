@@ -148,4 +148,43 @@ struct EditTests {
         #expect(vni.joined("o", "ä") == "ộ" && vni.joined("k", "ä") == nil && vni.letter("ñ") == "đ")
         #expect(LegacyVietnamese(font: "Times New Roman") == nil)
     }
+
+    /// A fault of macOS that would spoil the title of every Vietnamese decision.
+    @Test func boldCapitalsAreFoundAgain() throws {
+        let words = "QUYẾT ĐỊNH CỦA CHỦ TỊCH", file = samples.page("a.pdf") { Samples.write(words, 72, 700, "TimesNewRomanPS-BoldMT", 14, in: $0) }
+        let blocks = try #require(try samples.runner().run(Job(sources: [Source(path: file.path)], action: .paragraphs(page: 1))).paragraphs)
+        #expect(blocks[0].text == words)
+        #expect(MacFault.mended(pageText(file.path)) == words)
+        #expect(MacFault.mended("VN, BN, TNHH NAM ĐÀN, THN NHNH, NGHN ĐNNH, KHÁNH, ANH NHÌN") == "VN, BN, TNHH NAM ĐÀN, THỊ NHNH, NGHỊ ĐỊNH, KHÁNH, ANH NHÌN")
+        let edit = TextEdit(page: 1, block: nil, runs: [TextRun(text: words, style: TextStyle(isBold: true))], shift: CGPoint(x: 0.1, y: 0.5), width: 0.8)
+        let result = try samples.runner().run(Job(sources: [Source(path: samples.text("b.pdf", pages: 1).path)], action: .edit([edit]))).files[0]
+        #expect(pageText(result).contains(words), "\(pageText(result))")
+    }
+
+    @Test func wordsAreFoundAndReplacedInTheirParagraphs() throws {
+        let file = page(), outcome = try samples.runner().run(Job(sources: [Source(path: file.path)], action: .occurrences(of: "hop dong", wholeWords: false)))
+        let found = try #require(outcome.occurrences), blocks = try blocks(file.path)
+        #expect(found.map(\.block) == [1, 2] && found.map(\.words) == ["hợp đồng", "Hợp đồng"] && found.allSatisfy { $0.page == 1 && $0.index == 0 && !$0.isLocked })
+        #expect(found[0].before == "độ hai bên đã thống nhất trong ")
+
+        // Across the end of a line, in capitals, and one of several.
+        #expect(blocks[1].replacing("hai bên đã thống nhất", with: "các bên cùng chọn", wholeWords: false)?.map(\.text).joined().contains("tiến độ các bên cùng chọn trong hợp đồng") == true)
+        #expect(blocks[0].replacing("điều khoản", with: "nội dung", wholeWords: true)?.map(\.text) == ["NỘI DUNG CHUNG"])
+        #expect(blocks[1].replacing("bên", with: "phía", wholeWords: true, only: 1)?.map(\.text).joined().hasPrefix("Bên A giao cho phía B thực") == true)
+        #expect(blocks[1].replacing("bên", with: "phía", wholeWords: true)?.map(\.text).joined().hasPrefix("Phía A giao cho phía B thực") == true)
+        #expect(blocks[2].replacing("bên", with: "phía", wholeWords: true) == nil && blocks[2].replacing("ngày", with: "ngày", wholeWords: true) == nil)
+
+        let edits = blocks.compactMap { block in block.replacing("hop dong", with: "thoả thuận", wholeWords: true).map { TextEdit(page: 1, block: block.id, before: block.text, runs: $0, alignment: block.alignment) } }
+        let after = try self.blocks(edit(file, edits).path).map(\.text)
+        #expect(after[1].hasSuffix("nhất trong thoả thuận này.") && after[2] == "Thoả thuận có hiệu lực kể từ ngày ký.")
+    }
+
+    /// Over several looks: the new words take the first of them, and nothing
+    /// around them changes.
+    @Test func replacedWordsLookLikeTheOldOnes() throws {
+        let bold = TextStyle(isBold: true), plain = TextStyle()
+        let block = TextBlock(id: 0, frame: .zero, room: .zero, angle: 0, alignment: .left, leading: 14, indent: 0, runs: [TextRun(text: "Bên ", style: bold), TextRun(text: "A nhận tiền của ", style: plain), TextRun(text: "Bên A", style: bold)], isHidden: false, isLocked: false)
+        #expect(block.replacing("Bên A", with: "Công ty X", wholeWords: false) == [TextRun(text: "Công ty X", style: bold), TextRun(text: " nhận tiền của ", style: plain), TextRun(text: "Công ty X", style: bold)])
+        #expect(block.replacing("Bên A", with: "", wholeWords: false, only: 1) == [TextRun(text: "Bên ", style: bold), TextRun(text: "A nhận tiền của ", style: plain)])
+    }
 }

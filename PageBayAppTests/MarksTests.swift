@@ -199,3 +199,53 @@ import Testing
         #expect(stage.page == 3 && stage.entry?.name == "One.pdf")
     }
 }
+
+/// Signatures made in the app.
+@MainActor
+@Suite struct SignatureTests {
+    let folder = Folder()
+
+    @Test func aDrawnSignatureIsItsInkAndNothingElse() throws {
+        let strokes: [SignatureInk.Stroke] = [
+            (0...60).map { step in .init(place: CGPoint(x: 60 + Double(step) * 5, y: 100 + sin(Double(step) / 5) * 40), time: Double(step) / 90) },
+            [.init(place: CGPoint(x: 200, y: 40), time: 2)],
+        ]
+        let image = try #require(SignatureInk.picture(of: strokes, ink: [0.09, 0.2, 0.55]))
+        #expect(image.width == 1240 && abs(image.height - 440) < 12)
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        #expect(bitmap.colorAt(x: 2, y: 2)?.alphaComponent == 0)
+        // The first point, five points in from the left.
+        let start = try #require(bitmap.colorAt(x: 20, y: Int((100.0 - 35) * 4)))
+        #expect(start.alphaComponent > 0.95 && start.blueComponent > start.redComponent)
+        #expect(SignatureInk.picture(of: [], ink: [0, 0, 0]) == nil)
+    }
+
+    /// No font may fall back to another for a letter with two accents.
+    @Test(arguments: SignatureInk.fonts) func everyHandKnowsVietnamese(name: String) throws {
+        let font = CTFontCreateWithName(name as CFString, 40, nil)
+        #expect(CTFontCopyPostScriptName(font) as String == name)
+        for letter in "ăâđêôơưĂÂĐÊÔƠƯấầẩẫậắằẳẵặếềểễệốồổỗộớờởỡợứừửữựỹỵ" {
+            let units = Array(String(letter).utf16)
+            var glyphs = [CGGlyph](repeating: 0, count: units.count)
+            #expect(CTFontGetGlyphsForCharacters(font, units, &glyphs, units.count), "\(letter)")
+        }
+        #expect(SignatureInk.picture(of: "Nguyễn Thị Ánh", font: name, ink: [0, 0, 0]) != nil)
+        #expect(SignatureInk.picture(of: " ", font: name, ink: [0, 0, 0]) == nil)
+    }
+
+    @Test func onlyTheUserMayReadThem() throws {
+        let place = folder.url.appendingPathComponent("signatures"), box = SignatureBox(folder: place)
+        #expect(box.files.isEmpty)
+        let image = try #require(SignatureInk.picture(of: "Ánh", font: SignatureInk.fonts[0], ink: [0, 0, 0])), file = try #require(box.keep(image))
+        #expect(box.files.map(\.lastPathComponent) == [file.lastPathComponent] && box.holds(file.path))
+        func rights(_ url: URL) throws -> Int? { try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int }
+        #expect(try rights(place) == 0o700 && rights(file) == 0o600)
+        // Clear around the ink, so the paper of the page shows.
+        #expect(MarkPicture.open(file.path, isCutOut: true)?.width == image.width)
+        #expect(SignatureBox(folder: place).files.count == 1)
+        box.forget(folder.document("Not one of them", pages: 1))
+        #expect(folder.names.contains("Not one of them.pdf"))
+        box.forget(file)
+        #expect(box.files.isEmpty && !FileManager.default.fileExists(atPath: file.path))
+    }
+}

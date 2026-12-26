@@ -28,6 +28,35 @@ indirect enum StoryBlock {
 extension StoryText {
     /// With the room lines have above and below their letters.
     var frame: CGRect { CGRect(x: inkLeft, y: lastBase - size * 0.25, width: inkRight - inkLeft, height: firstBase - lastBase + leading) }
+
+    /// Each of its lines by itself.
+    var lines: [StoryText] {
+        guard lineCount > 1, lengths.count == lineCount, lengths.reduce(0, +) == string.unicodeScalars.count(where: { !$0.properties.isWhitespace }) else { return [self] }
+        var result: [StoryText] = [], runs = runs[...]
+        for (index, length) in lengths.enumerated() {
+            var line = self, left = length
+            line.runs = []
+            while left > 0, var run = runs.first {
+                let end = run.text.indices.first { index in
+                    if left <= 0 { return true }
+                    left -= run.text[index].unicodeScalars.count { !$0.properties.isWhitespace }
+                    return false
+                } ?? run.text.endIndex
+                let rest = String(run.text[end...].drop(while: \.isWhitespace))
+                run.text = String(run.text[..<end])
+                line.runs.append(run)
+                runs.removeFirst()
+                if !rest.isEmpty {
+                    run.text = rest
+                    runs.insert(run, at: runs.startIndex)
+                }
+            }
+            (line.firstBase, line.lineCount, line.lengths, line.indent) = (firstBase - Double(index) * leading, 1, [length], 0)
+            line.lastBase = line.firstBase
+            result.append(line)
+        }
+        return result
+    }
 }
 
 /// Puts items in order: down the page, and across where some stand beside
@@ -93,7 +122,8 @@ struct StoryArranger {
             if rows.count == 1, texts.count == first.parts.count { return result.append(.line(texts)) }
             let count = first.parts.count, middles = (0..<count - 1).map { part in (rows.map { $0.ranges[part].right }.max()! + rows.map { $0.ranges[part + 1].left }.min()!) / 2 }
             let edges = [min(left, first.ranges[0].left)] + middles + [max(right, rows.map { $0.ranges[count - 1].right }.max()! + 8)]
-            result.append(.beside(rows: rows.map { row in row.parts.indices.map { blocks(of: row.parts[$0], left: edges[$0], right: edges[$0 + 1]) } }, edges: edges, frame: rows.map(\.frame).reduce(.null) { $0.union($1) }))
+            let made = rows.map { row in row.parts.indices.map { blocks(of: row.parts[$0], left: edges[$0], right: edges[$0 + 1]) } }
+            result.append(.beside(rows: made, edges: edges, frame: made.joined().joined().map(\.frame).reduce(.null) { $0.union($1) }))
         }
         for band in bands {
             var parts: [(units: [Unit], left: Double, right: Double)] = []
@@ -119,6 +149,11 @@ struct StoryArranger {
                 result += [.text(text)] + parts[1].units[0].items.dropFirst().map(Self.block)
                 continue
             }
+            if let table = Self.rows(of: parts) {
+                flush()
+                rows = table
+                continue
+            }
             let lines = parts.map { $0.units.reduce(0) { $0 + $1.lines } }
             if parts.count < 4, lines.min()! > 7, band.frame.height > pageHeight * 0.3, zip(parts, parts.dropFirst()).allSatisfy({ $1.left - $0.right < 60 }), parts.map({ $0.right - $0.left }).min()! > (right - left) / Double(parts.count) * 0.7 {
                 flush()
@@ -141,6 +176,23 @@ struct StoryArranger {
         return result
     }
 
+    /// A table without lines around its cells is not a few paragraphs side by
+    /// side: its lines stand at the same heights, and say little.
+    private static func rows(of parts: [(units: [Unit], left: Double, right: Double)]) -> [Row]? {
+        let columns = parts.map { $0.units.flatMap { $0.items.compactMap(\.text) }.flatMap(\.lines).sorted { $0.firstBase > $1.firstBase } }
+        guard parts.count > 2, parts.allSatisfy({ $0.units.allSatisfy { $0.items.count == 1 && $0.items[0].text != nil } }), let most = columns.max(by: { $0.count < $1.count }), most.count > 2 else { return nil }
+        let sizes = columns.map { Double($0.reduce(0) { $0 + $1.string.count }) / Double($0.count) }.sorted()
+        guard sizes[0] < 14, sizes[sizes.count - 2] < 22 else { return nil }
+        var found = most.map { _ in [[Unit]](repeating: [], count: parts.count) }
+        for (column, lines) in columns.enumerated() {
+            for line in lines {
+                guard let row = most.firstIndex(where: { abs($0.firstBase - line.firstBase) < line.size * 0.3 }) else { return nil }
+                found[row][column].append(Unit(items: [StoryItem(content: .text(line), frame: line.frame)], frame: line.frame))
+            }
+        }
+        return zip(found, most).map { units, line in Row(parts: units, ranges: parts.map { ($0.left, $0.right) }, frame: units.joined().map(\.frame).reduce(line.frame) { $0.union($1) }) }
+    }
+
     /// What stands below one side only of things side by side, as the lines of
     /// a letterhead and of a signature do.
     private func under(_ rows: [Row], _ parts: [(units: [Unit], left: Double, right: Double)], _ frame: CGRect) -> Row? {
@@ -150,7 +202,8 @@ struct StoryArranger {
         row.frame = row.frame.union(frame)
         for part in parts {
             let side = part.right < columns[1].left - 3 && part.left < columns[0].right ? 0 : part.left > columns[0].right + 3 && part.right > columns[1].left ? 1 : nil
-            guard let side else { return nil }
+            // A table has its own width.
+            guard let side, !part.units.contains(where: { if case .table = $0.items[0].content { true } else { false } }) else { return nil }
             let isCentred = abs(part.left + part.right - columns[side].left - columns[side].right) < 12, isAligned = abs(part.left - columns[side].left) < 3
             guard isCentred || isBlock && (isAligned || parts.count > 1) else { return nil }
             row.parts[side] += part.units

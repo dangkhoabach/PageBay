@@ -105,6 +105,7 @@ final class PDFFont {
                 for (code, text) in texts { widths[code] = Self.width(of: text, in: font) }
             }
         }
+        if name.hasSuffix(MacFault.font) { for (code, text) in texts where text == "N" && MacFault.isNarrow(widths[code]) { texts[code] = "Ị" } }
     }
 
     // MARK: - Reading
@@ -133,6 +134,9 @@ final class PDFFont {
     }
 
     func letter(_ code: Int) -> Letter { Letter(text: legacy?.letter(texts[code] ?? "") ?? texts[code] ?? "", width: (widths[code] ?? usualWidth) * type3Scale) }
+
+    /// Whether the file says how wide it is, and does not leave it to the reader.
+    func hasWidth(_ code: Int) -> Bool { widths[code] != nil || codeLength != 1 || isBlank(code) }
 
     // MARK: - Writing
 

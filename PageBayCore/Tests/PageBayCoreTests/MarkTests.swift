@@ -104,8 +104,19 @@ import UniformTypeIdentifiers
     }
 
     @Test func aLockedFileStaysLocked() throws {
-        let locked = try samples.runner().run(Job(sources: [Source(path: samples.text("a.pdf", pages: 1).path)], action: .setPassword("abc"))).files[0]
+        let locked = try samples.runner().run(Job(sources: [Source(path: samples.text("a.pdf", pages: 1).path)], action: .lock(Lock(password: "abc")))).files[0]
         let result = try run(URL(fileURLWithPath: locked), .numbers(.init(format: "No. {n}")), password: "abc")
         #expect(PDFDocument(url: URL(fileURLWithPath: result))!.isLocked && pageText(result, password: "abc").contains("No. 1"))
+    }
+
+    @Test func headersAndFootersFollowTheirPages() throws {
+        let file = samples.text("a.pdf", pages: 4)
+        let edges = Mark.Edges(texts: [.topLeft: "Hợp đồng 12", .bottomRight: "Trang {n}/{total}", .topRight: " "], pages: .odd, skipped: 0)
+        let result = try samples.runner().run(Job(sources: [Source(path: file.path)], action: .mark([.edges(edges)]))).files[0]
+        #expect(pageText(result, 1).contains("Hợp đồng 12") && pageText(result, 3).contains("Trang 3/4"))
+        #expect(!pageText(result, 2).contains("Hợp đồng 12") && !pageText(result, 4).contains("Trang"))
+        #expect(edges.texts(on: 1, of: 4).count == 2)
+        let again = try JSONDecoder().decode(Mark.Edges.self, from: JSONEncoder().encode(edges))
+        #expect(again == edges)
     }
 }

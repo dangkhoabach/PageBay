@@ -40,6 +40,13 @@ final class ScanPicture {
         765 - Int(greys[row * width + column]) * 3
     }
 
+    /// Nothing but paper, or a speck on it.
+    func isBlank(_ frame: CGRect) -> Bool {
+        guard let (columns, rows) = area(frame) else { return true }
+        let dark = rows.reduce(0) { count, row in count + columns.count { greys[row * width + $0] < 140 } }
+        return dark * 100 < rows.count * columns.count
+    }
+
     /// The lines drawn on the paper, level and upright, as if the paper had
     /// lain straight.
     lazy var rules: [Rule] = {

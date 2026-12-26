@@ -33,6 +33,9 @@ PageBay opens documents from anywhere and handles passwords. These are in scope:
   and differs from the one the file holds.
 - **Blacking out:** anything that was under a box still being in the new file, as text, as a picture, or in its outline,
   attachments, forms or details.
+- **Signatures:** a changed document that is said to be unchanged, a self-made certificate that is shown
+  like one macOS trusts, a signature made here that does not hold, or a key or its password that is
+  written anywhere, put into the Keychain or given to `pdfwork`.
 - **Watched folders:** a file in one that makes PageBay read, move or change anything other than that file and its
   result.
 - **Updates:** installing an update that is not signed with the release key.
@@ -40,5 +43,5 @@ PageBay opens documents from anywhere and handles passwords. These are in scope:
 Out of scope:
 
 - A Mac that is already compromised, or someone using it while it is unlocked.
-- Whether a digital signature is valid: PageBay only says that a file has one.
+- Whether a certificate was called back: PageBay does not look that up, and says so.
 - Showing pages: the small pictures in the window are drawn by macOS, in the app itself.

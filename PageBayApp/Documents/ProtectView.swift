@@ -6,25 +6,28 @@ struct ProtectView: View {
     @State private var password = ""
     @State private var again = ""
     @State private var known = ""
+    @State private var lockWish = Lock()
+    @State private var about: [UUID: About] = [:]
     /// The password last tried on the locked files was not theirs.
     @State private var isWrong = false
     private let shelf = FileShelf.shared, queue = WorkQueue.shared
-    private static let kinds: Set<WorkQueue.Kind> = [.lock, .unlock, .clean, .flatten, .archive]
+    private static let kinds: Set<WorkQueue.Kind> = [.lock, .unlock, .clean, .describe, .flatten, .archive]
 
     var body: some View {
         Group {
             if shelf.entries.isEmpty {
-                EmptyPage(title: "Drop PDFs or folders here", words: "Set or remove a password, take out who made them, fix notes in place. The originals stay as they are.")
+                EmptyPage(title: "Drop PDFs or folders here", words: "Set or remove a password, change the title and the author or take them out, fix notes in place. The originals stay as they are.")
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
                         if shelf.ready.contains(where: { $0.inspection?.isSigned == true }) {
-                            Notice(text: "Any change breaks the digital signature. The original stays as it is; only the new file loses it.")
+                            SignedNotice()
                         }
                         VStack(spacing: 8) { ForEach(shelf.entries) { entry in card(entry) } }
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14, alignment: .top)], spacing: 14) {
                             lock
                             unlock
+                            describe
                             clean
                             flatten
                             archive
@@ -54,6 +57,8 @@ struct ProtectView: View {
 
     private var lock: some View {
         let isUsable = Protection.isUsable(password), matches = password == again
+        // Without a password it can still say what it does not wish for.
+        let isEnough = password.isEmpty ? !lockWish.allowsAll && again.isEmpty : isUsable && matches
         return ActionCard(symbol: "lock", title: "Set a password", words: "AES-256. Without the password nobody can open the file, and nobody can recover it.") {
             HStack(alignment: .top, spacing: 10) {
                 field("Password", $password)
@@ -64,14 +69,27 @@ struct ProtectView: View {
             } else if !again.isEmpty, !matches {
                 Text("The two are not the same yet.").font(.system(size: 12)).foregroundStyle(Theme.secondaryText)
             }
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 14) {
+                    Text("Allow").foregroundStyle(Theme.secondaryText).accessibilityHidden(true)
+                    Toggle("Printing", isOn: $lockWish.allowsPrinting)
+                    Toggle("Copying", isOn: $lockWish.allowsCopying)
+                    Toggle("Changing", isOn: $lockWish.allowsChanges)
+                }
+                .toggleStyle(.checkbox).font(.system(size: 12.5)).foregroundStyle(Theme.text)
+                if !lockWish.allowsAll {
+                    Text("What is not ticked is a request, not a lock: Acrobat and Preview keep to it, other programs may not.").font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                }
+            }
         } button: {
             // The one main button here: it needs two fields filled in first.
-            MainButton(shelf.ready.count > 1 ? "Lock \(shelf.ready.count) Files" : "Set the Password") {
-                add(.lock, .setPassword(password), to: shelf.ready)
-                password = ""
-                again = ""
+            MainButton(shelf.ready.count > 1 ? "Lock \(shelf.ready.count) Files" : password.isEmpty && !lockWish.allowsAll ? "Set without a Password" : "Set the Password") {
+                var lock = lockWish
+                lock.password = password
+                add(.lock, .lock(lock), to: shelf.ready)
+                (password, again, lockWish) = ("", "", Lock())
             }
-            .disabled(!isUsable || !matches || shelf.ready.isEmpty)
+            .disabled(!isEnough || shelf.ready.isEmpty)
         }
     }
 
@@ -103,6 +121,48 @@ struct ProtectView: View {
             if !isWrong { known = "" }
             add(.unlock, .removePassword, to: protected)
         }
+    }
+
+    // MARK: - Title and author
+
+    private var describe: some View {
+        let stage = Stage.shared, entry = stage.entry.flatMap { $0.inspection == nil ? nil : $0 } ?? shelf.ready.first
+        let old = entry?.inspection?.about ?? About(), new = entry.flatMap { about[$0.id] } ?? old
+        func binding(_ path: WritableKeyPath<About, String>) -> Binding<String> {
+            Binding(get: { new[keyPath: path] }, set: { text in
+                guard let entry else { return }
+                about[entry.id, default: old][keyPath: path] = text
+            })
+        }
+        return ActionCard(symbol: "info.circle", title: "Title and author", words: "What Finder, a library and a search engine show of the file.") {
+            if shelf.ready.count > 1, let entry {
+                Picker("File", selection: Binding(get: { entry.id }, set: { stage.show($0) })) { ForEach(shelf.ready) { Text(verbatim: $0.name).tag($0.id) } }.labelsHidden()
+            }
+            VStack(spacing: 6) {
+                ForEach([(\About.title, "Title"), (\.author, "Author"), (\.subject, "Subject"), (\.keywords, "Keywords")] as [(WritableKeyPath<About, String>, LocalizedStringKey)], id: \.0) { path, title in
+                    HStack(spacing: 8) {
+                        Text(title).font(.system(size: 12.5)).foregroundStyle(Theme.secondaryText).frame(width: 66, alignment: .leading).accessibilityHidden(true)
+                        TextField(title, text: binding(path), prompt: Text(verbatim: "")).accessibilityLabel(Text(title)).fieldStyle()
+                    }
+                }
+            }
+            .disabled(entry == nil)
+            facts(of: old).font(.system(size: 12)).foregroundStyle(Theme.muted).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        } button: {
+            Button("Write Them into the File") {
+                guard let entry else { return }
+                add(.describe, .describe(new), to: [entry])
+            }
+            .sideButton().disabled(entry == nil || new == old)
+        }
+    }
+
+    /// "Microsoft Word, PDF 1.7, written on 3 Dec 2026".
+    private func facts(of about: About) -> Text {
+        var parts: [String] = [about.program.isEmpty ? about.producer : about.program].filter { !$0.isEmpty }
+        if !about.version.isEmpty { parts.append("PDF \(about.version)") }
+        if let date = about.created ?? about.changed { parts.append(date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: AppLocale.selected.locale))) }
+        return Text(verbatim: parts.joined(separator: " · "))
     }
 
     private var clean: some View {

@@ -13,13 +13,19 @@ extension WorkQueue.Kind {
         case .lock: "lock"
         case .unlock: "lock.open"
         case .clean: "person.crop.circle.badge.minus"
+        case .describe: "info.circle"
         case .flatten: "pin"
         case .toText: "doc.plaintext"
         case .toWord: "doc.richtext"
-        case .fill: "checklist"
+        case .toExcel: "tablecells"
+        case .toWeb: "globe"
+        case .toMarkdown: "number"
+        case .fill, .makeForm: "checklist"
         case .edit: "character.cursor.ibeam"
         case .mark: "seal"
+        case .note: "note.text"
         case .redact: "eye.slash"
+        case .sign: "signature"
         case .archive: "archivebox"
         }
     }
@@ -35,13 +41,20 @@ extension WorkQueue.Kind {
         case .lock: "Set a password"
         case .unlock: "Remove a password"
         case .clean: "Remove the details"
+        case .describe: "Title and author"
         case .flatten: "Fix notes in place"
         case .toText: "Text to a file"
         case .toWord: "PDF to Word"
+        case .toExcel: "PDF to Excel"
+        case .toWeb: "PDF to a web page"
+        case .toMarkdown: "PDF to Markdown"
         case .fill: "Fill in forms"
+        case .makeForm: "Make a form"
         case .edit: "Edit text"
         case .mark: "Numbers and marks"
+        case .note: "Notes and links"
         case .redact: "Black out"
+        case .sign: "Digital signatures"
         case .archive: "PDF/A"
         }
     }
@@ -58,14 +71,21 @@ extension WorkQueue.Kind {
         case .toPictures: String(localized: "pictures", bundle: bundle, comment: "Folder name: Contract (pictures)")
         case .lock: String(localized: "locked", bundle: bundle, comment: "File name: Contract (locked).pdf")
         case .unlock: String(localized: "unlocked", bundle: bundle, comment: "File name: Contract (unlocked).pdf")
+        case .describe: String(localized: "described", bundle: bundle, comment: "File name: Contract (described).pdf")
         case .clean: String(localized: "clean", bundle: bundle, comment: "File name: Contract (clean).pdf")
         case .flatten: String(localized: "fixed", bundle: bundle, comment: "File name: Contract (fixed).pdf")
         case .toText: String(localized: "text", bundle: bundle, comment: "File name: Contract (text).txt")
         case .toWord: "Word"
+        case .toExcel: "Excel"
+        case .toWeb: "Web"
+        case .toMarkdown: "Markdown"
         case .fill: String(localized: "filled in", bundle: bundle, comment: "File name: Contract (filled in).pdf")
+        case .makeForm: String(localized: "form", bundle: bundle, comment: "File name: Contract (form).pdf")
         case .edit: String(localized: "edited", bundle: bundle, comment: "File name: Contract (edited).pdf")
         case .mark: String(localized: "marked", bundle: bundle, comment: "File name: Contract (marked).pdf")
+        case .note: String(localized: "with notes", bundle: bundle, comment: "File name: Contract (with notes).pdf")
         case .redact: String(localized: "blacked out", bundle: bundle, comment: "File name: Contract (blacked out).pdf")
+        case .sign: String(localized: "signed", bundle: bundle, comment: "File name: Contract (signed).pdf")
         case .archive: "PDF-A"
         }
     }
@@ -89,6 +109,10 @@ extension Failure.Code {
         case .passwordCharacters: "Use only letters without accents, digits and signs. Preview does not accept other passwords."
         case .cannotWrite: "The result could not be saved. Check that the disk has room and the folder may be changed."
         case .recogniserFailed: "macOS could not read the text this time. Try again in a minute."
+        case .cannotSign: "This file cannot take a signature: it is damaged, has a password, or was closed to changes by its first signer."
+        case .notACertificate: "There is no certificate for signing in this file."
+        case .keyRefused: "The key of the certificate was not given, so nothing was signed."
+        case .needsNewerSystem: "This macOS cannot open such a file for one app alone. Add it to Keychain Access, and the certificate appears in the list."
         case .toolFailed: "Something went wrong with this file. Nothing was changed."
         }
     }
@@ -143,13 +167,27 @@ extension WorkQueue.Item {
         case .lock: return Text("Opens only with the password")
         case .unlock: return result.files.isEmpty ? Text("It had no password, so no new file was made") : Text("Opens without a password")
         case .clean: return Text("The details are gone")
+        case .describe: return Text("The title and the author are written into the file")
         case .flatten: return Text("The notes are part of the pages now")
         case .toText: return result.files.isEmpty ? Text("No words were found, so no new file was made") : Text("The words of all pages")
-        case .toWord: return result.files.isEmpty ? Text("The pages are empty, so no new file was made") : Text("Ready for Word, Pages and Google Docs")
+        case .toWord, .toExcel, .toWeb, .toMarkdown:
+            guard !result.files.isEmpty else { return Text("The pages are empty, so no new file was made") }
+            return switch kind {
+            case .toExcel: Text("Ready for Excel, Numbers and Google Sheets")
+            case .toWeb: Text("Opens in every browser, with its pictures inside")
+            case .toMarkdown: Text("Plain text with headings, lists and tables")
+            default: Text("Ready for Word, Pages and Google Docs")
+            }
         case .fill: return steps.count > 1 ? Text("Filled in, and the answers are part of the page") : Text("Filled in, and the boxes can still be changed")
+        case .makeForm: return Text("Ready to be filled in, here and in other programs")
         case .edit: return Text("The new words are on the pages")
         case .mark: return Text("The marks are on the pages")
-        case .redact: return Text("What was under the boxes is gone")
+        case .note: return Text("Notes, links and outline are in the file")
+        case .sign: return Text("Signed and checked")
+        case .redact:
+            let gone = Text("What was under the boxes is gone"), pictures = result.pictured ?? []
+            guard !pictures.isEmpty else { return result.pictured == nil ? gone : gone + Text(verbatim: ", ") + Text("and the pages stay sharp") }
+            return gone + Text(verbatim: ". ") + Text("Now a picture: page \(PageRanges.text(pictures).replacingOccurrences(of: ",", with: ", "))")
         case .archive: return isByItself && result.files.isEmpty ? nil : Text("Ready to be kept for years")
         }
     }

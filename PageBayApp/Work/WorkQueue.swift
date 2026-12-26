@@ -9,11 +9,11 @@ final class WorkQueue {
     static let shared = WorkQueue()
 
     enum Kind: String, CaseIterable {
-        case join, split, compress, read, toText, toWord, fromPictures, toPictures, fill, edit, mark, redact, lock, unlock, clean, flatten, archive
+        case join, split, compress, read, toText, toWord, toExcel, toWeb, toMarkdown, fromPictures, toPictures, fill, makeForm, edit, mark, note, redact, sign, lock, unlock, clean, describe, flatten, archive
 
         /// Only these make a better version of the same document, which may
         /// take the original's place when the user has said so.
-        var mayReplaceOriginal: Bool { [.compress, .read, .unlock, .clean, .flatten].contains(self) }
+        var mayReplaceOriginal: Bool { [.compress, .read, .note, .unlock, .clean, .describe, .flatten].contains(self) }
     }
 
     enum Destination: Equatable {
@@ -39,6 +39,8 @@ final class WorkQueue {
         var files: [URL] = []
         var compression: CompressionResult?
         var recognition: RecognitionResult?
+        /// Pages with something blacked out that had to become pictures.
+        var pictured: [Int]?
         /// Files made, also when they lie in one folder.
         var count = 0
     }
@@ -51,6 +53,8 @@ final class WorkQueue {
         var sources: [Source]
         /// Each step after the first works on the file the one before made.
         let steps: [Job.Action]
+        /// Signs the file the steps made. The helper never sees the key.
+        var seal: (@Sendable (URL) throws -> Void)?
         var destination = Destination.automatic
         /// Endings of the results' names when there are several.
         var partNames: [String] = []
@@ -151,12 +155,18 @@ final class WorkQueue {
             }
             result.compression = outcome.compression ?? result.compression
             result.recognition = outcome.recognition ?? result.recognition
+            if case .redact(let places, _, _) = step, let sharp = outcome.keptSharp { result.pictured = Set(places.map(\.page)).subtracting(sharp).sorted() }
             // A step with nothing to do leaves the file of the one before.
             guard let first = outcome.files.first else { continue }
             files = outcome.files
             folders.append(URL(fileURLWithPath: first).deletingLastPathComponent())
             // A locked document stays locked in between.
             sources = [Source(path: first, password: item.sources.first?.password)]
+        }
+        if let seal = item.seal, let file = files.first {
+            // macOS may ask the user for the key, and waits for the answer.
+            try await Task.detached { try seal(URL(fileURLWithPath: file)) }.value
+            guard try await engine.run(Job(sources: sources, action: .signatures)).signatures?.last?.state == .intact else { throw Failure(.toolFailed, "the new signature does not hold") }
         }
         try Task.checkCancellation()
         result.count = files.count
@@ -208,7 +218,7 @@ final class WorkQueue {
             }
             if settings().replacesOriginals, item.kind.mayReplaceOriginal { return [try replace(original, with: files[0])] }
             // Its ending tells a text apart from the document already.
-            let target = Delivery.freeName(for: base, note: [.toText, .toWord].contains(item.kind) ? nil : item.kind.note, ending: ending, in: folder)
+            let target = Delivery.freeName(for: base, note: [.toText, .toWord, .toExcel, .toWeb, .toMarkdown].contains(item.kind) ? nil : item.kind.note, ending: ending, in: folder)
             try Delivery.move(files[0], to: target)
             return [target]
         }

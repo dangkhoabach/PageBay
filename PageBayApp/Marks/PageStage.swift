@@ -39,6 +39,8 @@ struct PageStage<Canvas: PageCanvas>: View {
     let label: LocalizedStringKey
     /// A file of one page to show in place of the one in front.
     var instead: Source?
+    /// Without its notes and boxes: the canvas draws them itself.
+    var isBare = false
     let make: () -> Canvas
     let update: (Canvas) -> Void
     private let shelf = FileShelf.shared
@@ -108,7 +110,7 @@ struct PageStage<Canvas: PageCanvas>: View {
                 // A new size every few points would draw the page again and
                 // again while the window is being resized.
                 if picture?.file == file, picture?.page == wanted.page, drawn == source { try? await Task.sleep(for: .milliseconds(150)) }
-                guard !Task.isCancelled, let image = await Thumbnails.shared.picture(of: source, page: wanted.number, size: wanted.size), !Task.isCancelled else { return }
+                guard !Task.isCancelled, let image = await Thumbnails.shared.picture(of: source, page: wanted.number, size: wanted.size, isBare: isBare), !Task.isCancelled else { return }
                 (picture, drawn) = (Picture(file: file, page: wanted.page, image: image), source)
             }
         case .locked(let isWrong):

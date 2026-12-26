@@ -45,7 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let isWorking = !WorkQueue.shared.open.isEmpty, bundle = AppLocale.bundle
-        let hasOrder = PageTable.shared.hasUnsavedOrder || PageTable.pictures.hasUnsavedOrder, hasWords = FormFilling.shared.isUnsaved || TextEditing.shared.isUnsaved
+        let hasOrder = PageTable.shared.hasUnsavedOrder || PageTable.pictures.hasUnsavedOrder, hasWords = FormFilling.shared.isUnsaved || FormMaking.shared.isUnsaved || TextEditing.shared.isUnsaved || Reading.shared.isUnsaved
         guard isWorking || hasOrder || hasWords else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = isWorking ? String(localized: "PageBay is still working", bundle: bundle)

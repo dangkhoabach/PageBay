@@ -139,17 +139,26 @@ struct Badge: View {
 /// A sentence to be read before going on.
 struct Notice: View {
     let text: LocalizedStringKey
+    var button: (title: LocalizedStringKey, action: () -> Void)?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 9) {
             Image(systemName: "exclamationmark.triangle").foregroundStyle(Theme.warning).accessibilityHidden(true)
             Text(text).foregroundStyle(Theme.text)
             Spacer(minLength: 0)
+            if let button { Button(button.title, action: button.action).buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Theme.accentText) }
         }
         .font(.system(size: 12.5))
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(Theme.warning.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+/// Over a document that somebody signed, where a change is about to be made.
+struct SignedNotice: View {
+    var body: some View {
+        Notice(text: "Any change breaks the digital signature. The original stays as it is; only the new file loses it.", button: ("Check It", { Navigation.shared.page = .sign }))
     }
 }
 

@@ -44,11 +44,30 @@ struct PageBayApp: App {
             CommandGroup(replacing: .newItem) {
                 Button(title("Add Files…")) { Panels.addFiles() }.keyboardShortcut("o")
             }
+            // "From iPhone or iPad", with the names macOS gives them.
+            ImportFromDevicesCommands()
             CommandGroup(replacing: .saveItem) {
                 Button(title("Save as One PDF…")) { Panels.save(table.pages) }
                     .keyboardShortcut("s")
                     .disabled(navigation.page != .pages || table.pages.isEmpty)
                 Button(title("Split…")) { navigation.isSplitting = true }.disabled(navigation.page != .pages || table.pages.count < 2)
+            }
+            CommandGroup(replacing: .printItem) {
+                Button(title("Print…")) { ReaderCommands.print() }.keyboardShortcut("p").disabled(!isReading)
+            }
+            CommandGroup(after: .textEditing) {
+                Button(title("Find…")) { if navigation.page == .edit { EditView.wantsToFind.send() } else { ReaderCommands.find() } }.keyboardShortcut("f").disabled(!isReading && navigation.page != .edit)
+                Button(title("Next Match")) { DocumentSearch.shared.step(forward: true) }.keyboardShortcut("g").disabled(!isReading || DocumentSearch.shared.matches.isEmpty)
+                Button(title("Match Before")) { DocumentSearch.shared.step(forward: false) }.keyboardShortcut("g", modifiers: [.command, .shift]).disabled(!isReading || DocumentSearch.shared.matches.isEmpty)
+            }
+            CommandMenu(title("Note")) {
+                Button(title("Highlight")) { ReaderCommands.mark(.highlight) }.keyboardShortcut("h", modifiers: [.command, .control]).disabled(!isReading)
+                Button(title("Underline")) { ReaderCommands.mark(.underline) }.keyboardShortcut("u", modifiers: [.command, .control]).disabled(!isReading)
+                Button(title("Strike out")) { ReaderCommands.mark(.strike) }.keyboardShortcut("s", modifiers: [.command, .control]).disabled(!isReading)
+                Divider()
+                Button(title("Note")) { ReaderCommands.mark(.sticker) }.keyboardShortcut("n", modifiers: [.command, .control]).disabled(!isReading)
+                Button(title("Write")) { ReaderCommands.mark(.text) }.keyboardShortcut("t", modifiers: [.command, .control]).disabled(!isReading)
+                Button(title("Link")) { ReaderCommands.mark(.link) }.keyboardShortcut("l", modifiers: [.command, .control]).disabled(!isReading)
             }
             CommandGroup(replacing: .undoRedo) {
                 Button(title("Undo")) { undo(true) }.keyboardShortcut("z").disabled(!(steps?.canUndo ?? true))
@@ -61,12 +80,21 @@ struct PageBayApp: App {
                 Button(title("Move Towards the Start")) { nudge(false) }.keyboardShortcut(.leftArrow, modifiers: [.command, .option]).disabled(hasNoChoice)
                 Button(title("Move Towards the End")) { nudge(true) }.keyboardShortcut(.rightArrow, modifiers: [.command, .option]).disabled(hasNoChoice)
                 Divider()
+                Button(title("Duplicate")) { table.duplicate(table.selection) }.keyboardShortcut("d").disabled(navigation.page != .pages || hasNoChoice)
+                Button(title("Add an Empty Page")) { Task { await table.addBlank() } }.disabled(navigation.page != .pages || table.pages.isEmpty)
+                Button(title("Cut the Margins…")) { navigation.isCropping = true }.keyboardShortcut("k").disabled(navigation.page != .pages || hasNoChoice)
+                Divider()
                 Button(title("Take Out")) { if let arranged { arranged.remove(arranged.selection) } }.disabled(hasNoChoice)
             }
             CommandGroup(before: .toolbar) {
-                Button(title("Larger Pages")) { if arranged != nil { tileWidth = min(tileWidth * 1.25, PageGrid.widths.upperBound) } else { Stage.shared.zoom *= 1.25 } }
+                Button(title("Back")) { Reading.shared.reader?.goBack(nil) }.keyboardShortcut("[").disabled(!isReading)
+                Button(title("Forward")) { Reading.shared.reader?.goForward(nil) }.keyboardShortcut("]").disabled(!isReading)
+                Button(title(Aloud.shared.isOn ? "Stop Reading Aloud" : "Read Aloud")) { if Aloud.shared.isOn { Aloud.shared.stop() } else { Aloud.shared.start() } }.keyboardShortcut("a", modifiers: [.command, .option]).disabled(!isReading && !Aloud.shared.isOn)
+                Button(title("Show as Slides")) { ReaderCommands.slides() }.keyboardShortcut("p", modifiers: [.command, .shift]).disabled(!isReading)
+                Divider()
+                Button(title("Larger Pages")) { if isReading { Reading.shared.reader?.zoomIn(nil) } else if arranged != nil { tileWidth = min(tileWidth * 1.25, PageGrid.widths.upperBound) } else { Stage.shared.zoom *= 1.25 } }
                     .keyboardShortcut("+").disabled(arranged == nil && !showsOnePage)
-                Button(title("Smaller Pages")) { if arranged != nil { tileWidth = max(tileWidth / 1.25, PageGrid.widths.lowerBound) } else { Stage.shared.zoom /= 1.25 } }
+                Button(title("Smaller Pages")) { if isReading { Reading.shared.reader?.zoomOut(nil) } else if arranged != nil { tileWidth = max(tileWidth / 1.25, PageGrid.widths.lowerBound) } else { Stage.shared.zoom /= 1.25 } }
                     .keyboardShortcut("-").disabled(arranged == nil && !showsOnePage)
                 Divider()
             }
@@ -82,13 +110,15 @@ struct PageBayApp: App {
         }
     }
 
-    private var showsOnePage: Bool { [.marks, .blackOut, .form, .edit].contains(navigation.page) }
+    private var isReading: Bool { navigation.page == .read && Reading.shared.paper != nil }
+    private var showsOnePage: Bool { [.read, .marks, .blackOut, .form, .edit, .sign].contains(navigation.page) }
 
     private var steps: (any Steps)? {
         switch navigation.page {
         case .blackOut: BlackOut.shared
-        case .form: FormFilling.shared
+        case .form: FormMaking.shared.isOn ? FormMaking.shared : FormFilling.shared
         case .edit: TextEditing.shared
+        case .read: Reading.shared
         default: arranged
         }
     }

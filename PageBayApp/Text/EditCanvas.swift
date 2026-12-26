@@ -1,7 +1,7 @@
 import AppKit
 import PageBayCore
 
-/// The paragraphs of a page, changed where they stand.
+/// The paragraphs and pictures of a page, changed where they stand.
 final class EditCanvas: PageCanvas, NSTextViewDelegate {
     private var key: AnyHashable?
     private var version: TextEditing.Version?
@@ -11,16 +11,26 @@ final class EditCanvas: PageCanvas, NSTextViewDelegate {
     /// What is on its way to the page, with what was seen when it left. It
     /// stays in sight until the page shows it.
     private var sent: (version: UUID, image: CGImage?)?
-    private enum Wish { case point(CGPoint), block(Int) }
+    private enum Wish { case point(CGPoint), block(Int), light(Int) }
     /// Where to go on once the page is ready.
     private var wish: Wish?
     private var grip: (block: TextBlock, start: NSPoint)?
     /// A paragraph on its way to another place, and how far it is.
     private var moved: (block: TextBlock, by: CGVector)?
     private var hovered: Int? { didSet { if hovered != oldValue { needsDisplay = true } } }
+    private(set) lazy var hand = PictureHand(self)
+    private var hoveredPicture: PictureBlock? { didSet { if hoveredPicture != oldValue { needsDisplay = true } } }
+    /// The version whose pictures the hand knows.
+    private var pictured: UUID?
 
     var onEdit: (TextEdit) -> Void = { _ in }
     var onDraft: (Bool) -> Void = { _ in }
+    var onPictures: ([PictureEdit]) -> Void = { _ in }
+    /// The picture that is chosen now.
+    var onPicture: (PictureBlock?) -> Void = { _ in }
+    /// Pictures of a pasteboard as files that stay; nil when it has none.
+    var filesOfPictures: (NSPasteboard) -> [String]? = { _ in nil }
+    var onFiles: ([URL]) -> Void = { _ in }
     /// How the chosen words look; nil when nothing is being written.
     var onStyle: (TextStyle?, TextBlock.Alignment) -> Void = { _, _ in }
 
@@ -28,7 +38,8 @@ final class EditCanvas: PageCanvas, NSTextViewDelegate {
     func show(_ version: TextEditing.Version?, key: AnyHashable, isBusy: Bool, writesAnywhere: Bool) {
         if key != self.key {
             commit()
-            (writer, sent, wish, grip, moved, hovered) = (nil, nil, nil, nil, nil, nil)
+            (writer, sent, wish, grip, moved, hovered, hoveredPicture) = (nil, nil, nil, nil, nil, nil, nil)
+            hand.choose(nil)
             subviews.forEach { $0.removeFromSuperview() }
         } else if version?.id != self.version?.id, writer != nil, sent == nil {
             // Taken back while it was being written in.
@@ -42,22 +53,33 @@ final class EditCanvas: PageCanvas, NSTextViewDelegate {
         if let sent, version?.id != sent.version ? image !== sent.image : !isBusy {
             self.sent = nil
             moved = nil
+            if version?.id == sent.version { hand.drop() }
             if writer != nil { close() }
             needsDisplay = true
             window?.invalidateCursorRects(for: self)
         }
+        if sent == nil, version?.id != pictured {
+            pictured = version?.id
+            hand.size = version?.size ?? hand.size
+            hand.show(version?.pictures ?? [])
+            pictureChanged()
+        }
         if isReady, let wish {
             self.wish = nil
             switch wish {
-            case .point(let point): if let block = block(at: point) { write(in: block, at: place(point)) } else if writesAnywhere { begin(at: point) }
+            case .point(let point): if let picture = picture(at: point) { hand.choose(picture) } else if let block = block(at: point) { write(in: block, at: place(point)) } else if writesAnywhere { begin(at: point) }
+            case .light(let id): hovered = id
             case .block(let id): if let block = blocks.first(where: { $0.id >= id && !$0.isLocked }) { write(in: block) }
             }
         }
     }
 
-    private var isReady: Bool { version != nil && image != nil && !isBusy && sent == nil }
+    /// Shows where a paragraph is, once its page is there.
+    func light(_ block: Int) { if isReady { hovered = block } else { wish = .light(block) } }
+
+    var isReady: Bool { version != nil && image != nil && !isBusy && sent == nil }
     private var blocks: [TextBlock] { version?.blocks ?? [] }
-    private var scale: Double { paper.width / max(1, version?.size.width ?? 595) }
+    var scale: Double { paper.width / max(1, version?.size.width ?? 595) }
 
     private func place(_ share: CGPoint) -> NSPoint { NSPoint(x: paper.minX + share.x * paper.width, y: paper.minY + share.y * paper.height) }
 
@@ -66,10 +88,25 @@ final class EditCanvas: PageCanvas, NSTextViewDelegate {
         blocks.filter { !$0.isLocked && place($0.frame).insetBy(dx: -4, dy: -3).contains(place(share)) }.min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
     }
 
+    /// One that a press there is about: the smaller one of a picture and a
+    /// paragraph that lie on each other.
+    private func picture(at share: CGPoint) -> PictureBlock? {
+        guard let picture = hand.picture(at: share), !(picture.fillsPage && writesAnywhere) else { return nil }
+        guard let block = block(at: share) else { return picture }
+        return !picture.fillsPage && PictureHand.area(picture) < block.frame.width * block.frame.height ? picture : nil
+    }
+
+    func pictureChanged() {
+        needsDisplay = true
+        window?.invalidateCursorRects(for: self)
+    }
+
     // MARK: - Drawing
 
     override func drawOnPage(_ paper: NSRect, in context: CGContext) {
-        guard let moved, let image else { return }
+        guard let image else { return }
+        hand.drawMove(image, paper, in: context)
+        guard let moved else { return }
         let frame = place(moved.block.frame).insetBy(dx: -2, dy: -2)
         context.setFillColor(shade(of: moved.block.frame))
         context.fill(frame)
@@ -88,6 +125,7 @@ final class EditCanvas: PageCanvas, NSTextViewDelegate {
         } else if isReady, let block = blocks.first(where: { $0.id == hovered }) {
             outline(place(block.frame).insetBy(dx: -4, dy: -3), width: 1)
         }
+        if writer == nil { hand.drawFrame(hovered: isReady ? hoveredPicture : nil) }
     }
 
     private func outline(_ frame: NSRect, width: Double) {
@@ -130,29 +168,41 @@ final class EditCanvas: PageCanvas, NSTextViewDelegate {
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
     }
 
-    override func mouseMoved(with event: NSEvent) { hovered = block(at: share(convert(event.locationInWindow, from: nil)))?.id }
-    override func mouseExited(with event: NSEvent) { hovered = nil }
+    override func mouseMoved(with event: NSEvent) {
+        let share = share(convert(event.locationInWindow, from: nil)), picture = picture(at: share)
+        hoveredPicture = picture?.fillsPage == true ? nil : picture
+        hovered = picture == nil ? block(at: share)?.id : nil
+    }
+
+    override func mouseExited(with event: NSEvent) { (hovered, hoveredPicture) = (nil, nil) }
 
     override func resetCursorRects() {
         if writesAnywhere { addCursorRect(paper.intersection(bounds), cursor: .crosshair) }
-        for block in blocks where !block.isLocked { addCursorRect(place(block.frame).insetBy(dx: -4, dy: -3).intersection(bounds), cursor: .iBeam) }
+        let words = blocks.filter { !$0.isLocked }.map { (place($0.frame).insetBy(dx: -4, dy: -3), NSCursor.iBeam) }
+        // The smaller ones over the larger ones, as they are taken hold of.
+        for (area, cursor) in (words + hand.cursors).sorted(by: { $0.0.width * $0.0.height > $1.0.width * $1.0.height }) { addCursorRect(area.intersection(bounds), cursor: cursor) }
     }
 
     override func mouseDown(with event: NSEvent) {
         commit()
         window?.makeFirstResponder(self)
         let point = convert(event.locationInWindow, from: nil), share = share(point)
-        guard CGRect(x: 0, y: 0, width: 1, height: 1).contains(share) else { return }
+        if isReady, hand.takesHandle(point) { return }
+        guard CGRect(x: 0, y: 0, width: 1, height: 1).contains(share) else { return hand.choose(nil) }
         guard isReady else {
             wish = .point(share)
             return
         }
+        if let picture = picture(at: share) { return hand.press(picture, at: share) }
+        hand.choose(nil)
         if let block = block(at: share) { grip = (block, point) } else if writesAnywhere { begin(at: share) }
     }
 
     override func mouseDragged(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if hand.drag(to: share(point), event.modifierFlags) { return }
         guard let grip else { return }
-        let point = convert(event.locationInWindow, from: nil), way = CGVector(dx: point.x - grip.start.x, dy: point.y - grip.start.y)
+        let way = CGVector(dx: point.x - grip.start.x, dy: point.y - grip.start.y)
         // A hand that shakes a little does not mean to move it.
         guard moved != nil || hypot(way.dx, way.dy) > 4 else { return }
         let frame = place(grip.block.frame), paper = paper
@@ -162,18 +212,63 @@ final class EditCanvas: PageCanvas, NSTextViewDelegate {
 
     override func mouseUp(with event: NSEvent) {
         defer { grip = nil }
+        if hand.release() { return }
         guard let grip else { return }
         guard let moved else { return write(in: grip.block, at: grip.start) }
         send(TextEdit(page: 1, block: grip.block.id, before: grip.block.text, runs: grip.block.runs, alignment: grip.block.alignment, shift: CGPoint(x: moved.by.dx / paper.width, y: moved.by.dy / paper.height)))
     }
 
     override func keyDown(with event: NSEvent) {
+        if isReady, hand.chosen != nil {
+            if let step = step(of: event) { return hand.nudge(step) }
+            if [.delete, .deleteForward, .backspace].contains(event.specialKey) { return hand.remove() }
+            if event.keyCode == 53 { return hand.choose(nil) }
+        }
         if event.keyCode == 48, isReady, let block = blocks.first(where: { !$0.isLocked }) { write(in: block) } else { super.keyDown(with: event) }
     }
 
     override func viewWillMove(toWindow window: NSWindow?) {
         super.viewWillMove(toWindow: window)
         if window == nil { commit() }
+    }
+
+    /// Moved by the arrow keys: one step for as long as they are held.
+    override func keyUp(with event: NSEvent) {
+        if isReady, hand.held != nil, step(of: event) != nil { hand.finish() } else { super.keyUp(with: event) }
+    }
+
+    func send(_ edits: [PictureEdit]) {
+        guard let version else { return }
+        sent = (version.id, image)
+        (hovered, hoveredPicture) = (nil, nil)
+        onPictures(edits)
+    }
+
+    // MARK: - Pictures from elsewhere
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        registerForDraggedTypes([.fileURL, .png, .tiff])
+    }
+
+    @objc func paste(_ sender: Any?) {
+        commit()
+        if let files = filesOfPictures(.general) { hand.add(files) }
+    }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation { .copy }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let share = share(convert(sender.draggingLocation, from: nil))
+        // Anything but pictures goes to the other files.
+        guard let files = filesOfPictures(sender.draggingPasteboard) else {
+            onFiles(sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? [])
+            return true
+        }
+        commit()
+        guard isReady else { return false }
+        hand.add(files, at: share)
+        return true
     }
 
     // MARK: - Writing
@@ -368,6 +463,7 @@ final class EditCanvas: PageCanvas, NSTextViewDelegate {
 
     /// Puts what was written on the page, if it is something else now.
     func commit() {
+        if isReady, hand.held != nil { hand.finish() }
         guard let writer, sent == nil else { return }
         let words = writer.words, isEmpty = words.allSatisfy { $0.text.allSatisfy(\.isWhitespace) }
         let isSame = writer.block.map { words == writer.before && writer.direction == $0.alignment } ?? isEmpty
@@ -502,7 +598,13 @@ final class EditCanvas: PageCanvas, NSTextViewDelegate {
     override func accessibilityRole() -> NSAccessibility.Role? { .group }
 
     override func accessibilityChildren() -> [Any]? {
-        (writer.map { [$0] } ?? []) + blocks.filter { $0.id != writer?.block?.id }.map { block in
+        (writer.map { [$0] } ?? []) + hand.all.filter { !$0.isLocked }.map { picture in
+            PageElement(.button, String(localized: "Picture", bundle: AppLocale.bundle), value: "\(Int(picture.pixels.width)) × \(Int(picture.pixels.height))",
+                        at: place(CGRect(x: picture.placement.center.x - picture.placement.size.width / 2, y: picture.placement.center.y - picture.placement.size.height / 2, width: picture.placement.size.width, height: picture.placement.size.height)), on: self) { [weak self] in
+                self?.commit()
+                self?.hand.choose(picture)
+            }
+        } + blocks.filter { $0.id != writer?.block?.id }.map { block in
             PageElement(block.isLocked ? .staticText : .button, block.text, value: block.isLocked ? block.text : nil, at: place(block.frame), on: self) { [weak self] in
                 guard let self, !block.isLocked else { return }
                 commit()

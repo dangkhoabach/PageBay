@@ -40,7 +40,7 @@ import UniformTypeIdentifiers
     }
 
     @Test func aProtectedFileSaysSo() throws {
-        let locked = try samples.runner().run(Job(sources: [Source(path: samples.text("a.pdf", pages: 1).path)], action: .setPassword("secret")))
+        let locked = try samples.runner().run(Job(sources: [Source(path: samples.text("a.pdf", pages: 1).path)], action: .lock(Lock(password: "secret"))))
         #expect(try inspect(URL(fileURLWithPath: locked.files[0]), password: "secret").isProtected)
         #expect(throws: Failure(.needsPassword)) { try inspect(URL(fileURLWithPath: locked.files[0])) }
     }

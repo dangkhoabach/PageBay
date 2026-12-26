@@ -91,7 +91,7 @@ struct SplitSheet: View {
     static func item(for table: PageTable, _ groups: [[Int]]) -> WorkQueue.Item {
         let (sources, action) = table.job(for: table.pages)
         // A file as it came needs no copy first, and its parts keep more of it.
-        let isWhole = table.files.count == 1 && table.pages.map(\.number) == Array(1...table.files[0].pageCount) && table.pages.allSatisfy { $0.turn == 0 }
+        let isWhole = table.files.count == 1 && table.pages.map(\.number) == Array(1...table.files[0].pageCount) && table.pages.allSatisfy(\.isAsItCame)
         return .init(kind: .split, title: URL(fileURLWithPath: sources[0].path).lastPathComponent, sources: sources,
                      steps: (isWhole ? [] : [action]) + [.split(groups: groups)], partNames: groups.map(PageRanges.text))
     }

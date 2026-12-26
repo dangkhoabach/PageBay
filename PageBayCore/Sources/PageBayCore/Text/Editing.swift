@@ -382,9 +382,9 @@ private final class PageEditor {
 
 /// Puts changed streams back: that of the page itself, and copies of drawings,
 /// which other pages may use as well.
-private struct StreamWriter {
+struct StreamWriter {
     let objects: PDFObjects
-    private(set) var changes: [String: PDFObjects.Change]
+    var changes: [String: PDFObjects.Change]
     let folder: URL
     private var next: Int
 
@@ -395,7 +395,7 @@ private struct StreamWriter {
         next = changes.keys.compactMap { Int($0.prefix { $0 != " " }) }.reduce(objects.highestNumber, max)
     }
 
-    private mutating func add(_ data: Data, _ dictionary: [String: Any] = [:]) throws -> String {
+    mutating func add(_ data: Data, _ dictionary: [String: Any] = [:]) throws -> String {
         next += 1
         let file = folder.appendingPathComponent("changed-\(next)")
         guard (try? data.write(to: file)) != nil else { throw Failure(.cannotWrite) }
@@ -403,30 +403,36 @@ private struct StreamWriter {
         return "\(next) 0 R"
     }
 
-    mutating func write(_ editor: PageEditor, pieces: [String]? = nil) throws {
-        let reference = objects.pages[editor.number - 1], page = editor.page
-        guard var item = objects.dictionary(reference) else { throw Failure(.damaged) }
-        if case .value(let known as [String: Any])? = changes[reference] { item = known }
-        var rewritten = editor.rewritten, drawings: [Int: [String: Any]] = [:]
-        /// As the file has them, for each stream.
-        var resources = [objects.resources(ofPage: reference)], references: [String?] = [nil]
+    /// Each stream of a page as the file has it: what it may use, and the
+    /// drawing it is.
+    func sources(of page: PageGlyphs, _ number: Int) -> (resources: [[String: Any]], references: [String?]) {
+        var resources = [objects.resources(ofPage: objects.pages[number - 1])], references: [String?] = [nil]
         for stream in page.streams.dropFirst() {
             let (name, parent, _) = stream.path.last!
             let drawing = objects.dictionary(resources[parent]["/XObject"])?["/" + name] as? String
             references.append(drawing)
             resources.append(objects.dictionary(objects.dictionary(drawing)?["/Resources"]) ?? resources[parent])
         }
-        // Inner drawings come after the one that uses them.
-        for index in page.streams.indices.dropFirst().reversed() {
-            guard let commands = rewritten[index], var facts = objects.dictionary(references[index]) else { continue }
-            let (_, parent, command) = page.streams[index].path.last!
-            for key in ["/Length", "/Filter", "/DecodeParms", "/DL"] { facts[key] = nil }
-            facts["/Resources"] = extended(resources[index], with: drawings[index])
-            let name = free("PageBay\(index)", in: resources[parent], drawings[parent])
-            drawings[parent, default: [:]]["/" + name] = try add(page.streams[index].content.replacing(commands), facts)
-            rewritten[parent, default: [:]][command] = "/\(name) Do"
-        }
+        return (resources, references)
+    }
 
+    /// A drawing with other commands, or only with what is needed to draw it.
+    mutating func copy(of drawing: String?, _ data: Data, _ resources: [String: Any], isBare: Bool = false) throws -> String {
+        var facts = objects.dictionary(drawing) ?? [:]
+        if isBare { facts = facts.filter { ["/Type", "/Subtype", "/FormType", "/BBox", "/Matrix", "/Group"].contains($0.key) } }
+        for key in ["/Length", "/Filter", "/DecodeParms", "/DL"] { facts[key] = nil }
+        facts["/Resources"] = resources
+        return try add(data, facts)
+    }
+
+    fileprivate mutating func write(_ editor: PageEditor, pieces: [String]? = nil) throws {
+        let page = editor.page, (resources, references) = sources(of: page, editor.number)
+        var drawings: [Int: [String: Any]] = [:], rewritten = editor.rewritten.mapValues { $0.mapValues { Data($0.utf8) } }
+        try rewrite(page, &rewritten, &drawings, resources, references)
+
+        let reference = objects.pages[editor.number - 1]
+        guard var item = objects.dictionary(reference) else { throw Failure(.damaged) }
+        if case .value(let known as [String: Any])? = changes[reference] { item = known }
         var own = objects.dictionary(item["/Resources"]) ?? resources[0], used: [String: [String: Any]] = [:], names: [String: String] = [:]
         for (index, piece) in (pieces ?? []).enumerated() { drawings[0, default: [:]]["/" + free("Words\(index)", in: resources[0], drawings[0])] = piece }
         let nameOf = Dictionary((drawings[0] ?? [:]).compactMap { item in (item.value as? String).map { ($0, item.key) } }) { first, _ in first }
@@ -442,39 +448,67 @@ private struct StreamWriter {
             return free
         }, { nameOf[pieces![$0]]! })
         for (kind, items) in used { own[kind] = items }
-        item["/Resources"] = extended(own, with: drawings[0])
 
-        // The page may leave its measures changed at the end, or go back once
-        // too often.
-        let content = page.streams[0].content
-        var depth = 0, lowest = 0
-        for command in content.commands {
-            if command.name == "q" { depth += 1 } else if command.name == "Q" { depth -= 1 }
-            lowest = min(lowest, depth)
-        }
-        var data = Data(String(repeating: "q\n", count: 1 - lowest).utf8)
-        data += content.replacing(rewritten[0] ?? [:])
-        data += Data(String(repeating: "\nQ", count: 1 + depth - lowest).utf8)
-        if !letters.isEmpty {
-            let t = page.transform.inverted()
-            data += Data("\nq \([t.a, t.b, t.c, t.d, t.tx, t.ty].map(\.written).joined(separator: " ")) cm\n\(letters)Q".utf8)
-        }
-        let changed = try add(data + Data("\n".utf8))
+        var data = Data("q\n".utf8) + page.streams[0].content.replacing(rewritten[0] ?? [:]) + page.streams[0].content.ending
+        if !letters.isEmpty { data += Data("\nq \(page.transform.inverted().command)\n\(letters)Q".utf8) }
         // Something may lie over it already.
-        let laid = pieces == nil ? item["/Contents"] as? [Any] : nil
+        try put(data + Data("\n".utf8), extended(own, with: drawings[0]), on: editor.number, isLaid: pieces == nil)
+    }
+
+    /// Copies of the drawings with commands that change, down to those of the
+    /// page itself.
+    mutating func rewrite(_ page: PageGlyphs, _ rewritten: inout [Int: [Int: Data]], _ drawings: inout [Int: [String: Any]], _ resources: [[String: Any]], _ references: [String?]) throws {
+        // Inner drawings come after the one that uses them.
+        for index in page.streams.indices.dropFirst().reversed() {
+            guard let commands = rewritten[index], objects.dictionary(references[index]) != nil else { continue }
+            let (_, parent, command) = page.streams[index].path.last!
+            let name = free("PageBay\(index)", in: resources[parent], drawings[parent])
+            drawings[parent, default: [:]]["/" + name] = try copy(of: references[index], page.streams[index].content.replacing(commands), extended(resources[index], with: drawings[index]))
+            rewritten[parent, default: [:]][command] = Data("/\(name) Do".utf8)
+        }
+        for command in page.streams[0].content.strays { rewritten[0, default: [:]][command] = Data() }
+    }
+
+    /// Gives a page its new commands.
+    mutating func put(_ data: Data, _ resources: [String: Any], on number: Int, isLaid: Bool = false) throws {
+        let reference = objects.pages[number - 1]
+        guard var item = objects.dictionary(reference) else { throw Failure(.damaged) }
+        if case .value(let known as [String: Any])? = changes[reference] { item = known }
+        item["/Resources"] = resources
+        let changed = try add(data), laid = isLaid ? item["/Contents"] as? [Any] : nil
         item["/Contents"] = laid.map { [$0.first!, changed, $0.last!] } ?? changed
         changes[reference] = .value(item)
     }
 
+    /// Every object that a page leads to.
+    func reached(from number: Int) -> Set<String> {
+        var seen: Set<String> = [], open: [Any] = [objects.pages[number - 1]]
+        while let item = open.popLast() {
+            switch item {
+            case let text as String:
+                guard text.hasSuffix(" R"), seen.insert(text).inserted else { continue }
+                switch changes[text] {
+                case .value(let value)?: open.append(value)
+                case .stream(let facts, _)?, .dictionary(let facts)?: open.append(facts)
+                case nil: if let value = objects.value(text), !(value is String) { open.append(value) }
+                }
+            case let items as [Any]: open += items
+            case let items as [String: Any]: open += items.filter { $0.key != "/Parent" }.values
+            default: break
+            }
+        }
+        return seen
+    }
+
     /// A page that was changed before has names like these.
-    private func free(_ name: String, in resources: [String: Any], _ drawings: [String: Any]?) -> String {
+    func free(_ name: String, in resources: [String: Any], _ drawings: [String: Any]?) -> String {
         let taken = objects.dictionary(resources["/XObject"]) ?? [:]
         var name = name
         while taken["/" + name] != nil || drawings?["/" + name] != nil { name += "x" }
         return name
     }
 
-    private func extended(_ resources: [String: Any], with drawings: [String: Any]?) -> [String: Any] {
+    func extended(_ resources: [String: Any], with drawings: [String: Any]?) -> [String: Any] {
         guard let drawings else { return resources }
         return resources.merging(["/XObject": (objects.dictionary(resources["/XObject"]) ?? [:]).merging(drawings) { $1 }]) { $1 }
     }
@@ -482,11 +516,36 @@ private struct StreamWriter {
     private static func isEqual(_ one: Any?, _ other: Any) -> Bool { (one as? NSObject) == (other as? NSObject) }
 }
 
+extension ContentStream {
+    /// Commands that go back once too often, which every reader leaves out.
+    var strays: [Int] {
+        var depth = 0
+        return commands.indices.filter { index in
+            if commands[index].name == "q" { depth += 1 } else if commands[index].name == "Q" { depth -= 1 }
+            defer { depth = max(0, depth) }
+            return depth < 0
+        }
+    }
+
+    /// Closes what a stream leaves open, and the one "q" put before it.
+    var ending: Data {
+        let depth = commands.reduce(0) { $1.name == "q" ? $0 + 1 : $1.name == "Q" ? max(0, $0 - 1) : $0 }
+        return Data(String(repeating: "\nQ", count: depth + 1).utf8)
+    }
+}
+
+extension CGAffineTransform {
+    var numbers: String { [a, b, c, d, tx, ty].map { $0.written(8) }.joined(separator: " ") }
+    var command: String { numbers + " cm" }
+}
+
 extension BinaryFloatingPoint {
     /// Short, and never with an exponent.
-    var written: String {
+    var written: String { written(4) }
+
+    func written(_ digits: Int) -> String {
         guard isFinite else { return "0" }
-        let text = String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), Double(self))
+        let text = String(format: "%.\(digits)f", locale: Locale(identifier: "en_US_POSIX"), Double(self))
         let short = text.replacing(/\.?0+$/, with: "")
         return short == "-0" || short.isEmpty ? "0" : short
     }

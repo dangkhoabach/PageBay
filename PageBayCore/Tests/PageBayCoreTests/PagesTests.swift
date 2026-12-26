@@ -80,7 +80,7 @@ import UniformTypeIdentifiers
         let text = samples.text("a.pdf", pages: 2), scan = samples.scan("s.pdf")
         let before = try [text, scan].map { try Data(contentsOf: $0) }
         let actions: [Job.Action] = [.assemble(pages: [PagePick(source: 0, page: 1, turn: 90)]), .split(groups: [[1]]), .compress(.strong),
-                                     .clean(information: true, flatten: true), .setPassword("abc"), .pagesToPictures(PictureExport(resolution: 72))]
+                                     .clean(information: true, flatten: true), .lock(Lock(password: "abc")), .pagesToPictures(PictureExport(resolution: 72))]
         for source in [text, scan] { for action in actions { _ = try samples.runner().run(Job(sources: [Source(path: source.path)], action: action)) } }
         #expect(try [text, scan].map { try Data(contentsOf: $0) } == before)
     }
@@ -125,8 +125,28 @@ import UniformTypeIdentifiers
         let work = samples.url("work")
         _ = try? samples.runner().run(Job(sources: [Source(path: samples.url("bad.pdf").path)], action: .compress(.medium)))
         #expect((try? FileManager.default.contentsOfDirectory(atPath: work.path)) ?? [] == [])
-        let job = Job(sources: [Source(path: samples.text("a.pdf", pages: 1).path)], action: .setPassword("secret"))
+        let job = Job(sources: [Source(path: samples.text("a.pdf", pages: 1).path)], action: .lock(Lock(password: "secret")))
         _ = try samples.runner().run(job)
         #expect(try FileManager.default.contentsOfDirectory(atPath: work.appendingPathComponent(job.id.uuidString).path) == ["result.pdf"])
+    }
+
+    @Test func emptyPagesAndPagesTwice() throws {
+        let file = samples.text("a.pdf", pages: 1), blank = PagePick(source: 0, page: 0, blank: CGSize(width: 420, height: 595))
+        let result = try samples.runner().run(Job(sources: [Source(path: file.path)], action: .assemble(pages: [blank, PagePick(source: 0, page: 1), PagePick(source: 0, page: 1), blank]))).files[0]
+        let document = try #require(PDFDocument(url: URL(fileURLWithPath: result)))
+        #expect(document.pageCount == 4 && document.page(at: 0)!.bounds(for: .mediaBox).size == CGSize(width: 420, height: 595))
+        #expect(pageText(result, 1).isEmpty && pageText(result, 2) == pageText(result, 3))
+        let alone = try samples.runner().run(Job(sources: [], action: .assemble(pages: [blank]))).files[0]
+        #expect(PDFDocument(url: URL(fileURLWithPath: alone))?.pageCount == 1)
+    }
+
+    @Test(arguments: [0, 90, 180, 270]) func marginsAreCutAsOneSeesThem(turn: Int) throws {
+        let file = samples.page("a.pdf") { $0.fill(CGRect(x: 0, y: 0, width: 595, height: 421)) }
+        let turned = try samples.runner().run(Job(sources: [Source(path: file.path)], action: .assemble(pages: [PagePick(source: 0, page: 1, turn: turn)]))).files[0]
+        // The left half of the page that is seen, the lower three quarters.
+        let result = try samples.runner().run(Job(sources: [Source(path: turned)], action: .assemble(pages: [PagePick(source: 0, page: 1, crop: CGRect(x: 0, y: 0, width: 0.5, height: 0.75))]))).files[0]
+        let page = try #require(CGPDFDocument(URL(fileURLWithPath: result) as CFURL)?.page(at: 1)), box = page.getBoxRect(.cropBox)
+        let expected = [0: CGRect(x: 0, y: 0, width: 297.5, height: 631.5), 90: CGRect(x: 148.75, y: 0, width: 446.25, height: 421), 180: CGRect(x: 297.5, y: 210.5, width: 297.5, height: 631.5), 270: CGRect(x: 0, y: 421, width: 446.25, height: 421)][turn]!
+        #expect(abs(box.minX - expected.minX) < 0.5 && abs(box.minY - expected.minY) < 0.5 && abs(box.width - expected.width) < 0.5 && abs(box.height - expected.height) < 0.5, "\(box)")
     }
 }

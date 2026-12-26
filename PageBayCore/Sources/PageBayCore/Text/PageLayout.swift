@@ -392,6 +392,8 @@ struct PageLayout {
             let isNew = abs(line.size - above.size) > 0.05 * size || step > max(usual * 1.22, usual + slack) || lines.count == 2 && step > 1.9 * size
                 || (firstWord(line) < room || isRagged && above.right == right && ends(above)) && !goesOn(above, line)
                 || !isCentered && line.left - body > 0.8 * line.size && abs(line.left - above.left) > 0.8 * line.size
+                // Further in than the text or the line above, after a sentence.
+                || !isCentered && line.left - min(body, startsList(above) ? body : above.left) > 0.8 * line.size && ends(above)
                 || startsList(line) && (ends(above) || abs(line.left - above.left) > slack || abs(line.left - body) > slack)
                 || line.isBold != above.isBold && (ends(above) || changesWeight(above, line))
             if isNew { parts.append([line]) } else { parts[parts.count - 1].append(line) }

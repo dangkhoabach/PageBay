@@ -5,6 +5,9 @@ import SwiftUI
 struct FormView: View {
     private let shelf = FileShelf.shared, queue = WorkQueue.shared, stage = Stage.shared, navigation = Navigation.shared
     @Bindable private var work = FormFilling.shared
+    @Bindable private var making = FormMaking.shared
+    /// Of the page in front, in points.
+    @State private var size: CGSize?
 
     var body: some View {
         Group {
@@ -14,33 +17,73 @@ struct FormView: View {
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
                         if stage.entry?.inspection?.isSigned == true {
-                            Notice(text: "Any change breaks the digital signature. The original stays as it is; only the new file loses it.").padding(.horizontal, 22)
+                            SignedNotice().padding(.horizontal, 22)
                         }
-                        PageStage(label: "The page with its boxes to fill in", make: FormCanvas.init, update: update)
-                        if let item = queue.items.last(where: { $0.kind == .fill }) { WorkLine(item: item).barStyle() }
+                        if making.isOn {
+                            PageStage(label: "The page with the boxes of the form", isBare: true, make: MakingCanvas.init, update: update)
+                        } else {
+                            PageStage(label: "The page with its boxes to fill in", isBare: true, make: FormCanvas.init, update: update)
+                        }
+                        if let item = queue.items.last(where: { $0.kind == (making.isOn ? .makeForm : .fill) }) { WorkLine(item: item).barStyle() }
                     }
-                    SideColumn { if let entry = stage.entry, entry.inspection != nil { side(entry) } }
+                    SideColumn {
+                        if let entry = stage.entry, entry.inspection != nil {
+                            Picker("What to do", selection: $making.isOn) {
+                                Text("Fill it in").tag(false)
+                                Text("Make the form").tag(true)
+                            }
+                            .pickerStyle(.segmented).labelsHidden()
+                            if making.isOn { MakingSide(making: making) } else { side(entry) }
+                        }
+                    }
                 }
             }
         }
         .takesFiles()
         .task(id: wanted) { if let entry = stage.entry, entry.inspection != nil { await work.load(entry) } }
+        .task(id: Shown(entry: wanted, page: stage.page, isMaking: making.isOn)) {
+            guard making.isOn, let entry = stage.entry, entry.inspection != nil else { return }
+            size = await Thumbnails.shared.size(of: entry.source, page: stage.page)
+            await making.load(entry)
+        }
         .toolbar {
             ToolbarGap()
             ToolbarItem(placement: .primaryAction) { AddButton() }
             ToolbarBreak()
             ToolbarItem(placement: .primaryAction) {
+                if making.isOn {
+                    let jobs = making.jobs()
+                    MainButton(jobs.count > 1 ? "Save \(jobs.count) Forms" : "Save the Form", systemImage: "checklist") {
+                        queue.add(jobs)
+                        making.markDelivered()
+                    }
+                    .disabled(jobs.isEmpty || queue.open.contains { $0.kind == .makeForm })
+                } else {
                 MainButton(count > 1 ? "Save \(count) Forms" : "Save the Form", systemImage: "checklist") {
                     queue.add(work.jobs())
                     work.markDelivered()
                 }
                 .disabled(count == 0 || queue.open.contains { $0.kind == .fill })
+                }
             }
         }
     }
 
+    private struct Shown: Equatable { let entry: Date?, page: Int, isMaking: Bool }
     private var wanted: Date? { stage.entry.flatMap { $0.inspection == nil ? nil : $0.added } }
     private var count: Int { work.jobs().count }
+
+    private func update(_ canvas: MakingCanvas) {
+        canvas.size = size ?? CGSize(width: 595, height: 595 / max(0.01, canvas.shape))
+        (canvas.boxes, canvas.chosen, canvas.tool) = (making.boxes.filter { $0.page == stage.page }, making.chosen, making.tool)
+        canvas.onAdd = { making.add($0, in: $1, of: $2) }
+        canvas.onMove = { making.move($0, to: $1, goesOn: $2) }
+        canvas.onRemove = { making.remove() }
+        canvas.onChoose = { id in
+            if id == nil, making.chosen == nil { making.tool = nil }
+            making.chosen = id
+        }
+    }
 
     private func update(_ canvas: FormCanvas) {
         guard let entry = stage.entry else { return }
@@ -49,7 +92,7 @@ struct FormView: View {
             work.spot = spot
             if let spot { work.show(spot, of: entry) }
         }
-        canvas.show(work.form(of: entry) ?? PageBayCore.Form(), key: work.form(of: entry) == nil ? .distantPast : entry.added, page: stage.page, values: work.entries[entry.id] ?? [:], spot: work.spot)
+        canvas.show(work.form(of: entry) ?? PageBayCore.Form(), key: work.form(of: entry) == nil ? .distantPast : entry.added, page: stage.page, values: work.shown(entry), spot: work.spot)
     }
 
     // MARK: - Beside the page
@@ -63,7 +106,7 @@ struct FormView: View {
             progress(form, entry)
             if let field = form.fields.first(where: { $0.id == work.spot?.field }) { box(field, entry) }
             if form.hasCalculations {
-                note("This form works out some boxes from others. PageBay does not, so fill those in yourself.")
+                note("This form works out some boxes in a way PageBay does not know, so check those yourself.")
             }
             saving
         }
@@ -73,8 +116,9 @@ struct FormView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(form.isForeign ? "A form for Adobe Acrobat only" : "No boxes to fill in").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
             Text(form.isForeign ? "It is made with an old technique that no other program shows. Print it to a PDF in Acrobat, then write on that."
-                : "This document only looks like a form. On the page Edit text you can write anywhere on it.")
+                : "This document only looks like a form. Make it one, or write anywhere on it on the page Edit text.")
                 .font(.system(size: 12.5)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
+            if !form.isForeign { Button("Make the Form") { making.isOn = true }.sideButton() }
             if !form.isForeign { Button("Write on the Page") {
                     TextEditing.shared.writesAnywhere = true
                     navigation.page = .edit

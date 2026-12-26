@@ -9,6 +9,11 @@ struct FormSpot: Hashable {
     var place = 0
 }
 
+extension FormField {
+    /// Not for people to write in.
+    var isClosed: Bool { isLocked || isCalculated }
+}
+
 /// What was written into the forms so far, on every file of the shelf.
 @MainActor
 @Observable
@@ -70,6 +75,13 @@ final class FormFilling: Steps {
         change(to: new, file, FormSpot(field: field.id, place: place), goesOn: goesOn)
     }
 
+    /// With the boxes the form works out by itself.
+    func shown(_ entry: FileShelf.Entry) -> [String: [String]] {
+        guard let form = form(of: entry) else { return [:] }
+        let own = entries[entry.id] ?? [:]
+        return own.merging(form.worked(own)) { $1 }
+    }
+
     func clear(_ file: UUID) {
         var new = entries
         new[file] = nil
@@ -115,7 +127,7 @@ final class FormFilling: Steps {
     // MARK: - What is missing
 
     /// A tick left out says something too, unless the form asks for it.
-    static func asks(_ field: FormField) -> Bool { !field.isLocked && (field.kind != .check || field.isRequired) }
+    static func asks(_ field: FormField) -> Bool { !field.isClosed && (field.kind != .check || field.isRequired) }
 
     func isEmpty(_ field: FormField, in file: UUID) -> Bool { values(of: field, in: file).allSatisfy(\.isEmpty) }
 

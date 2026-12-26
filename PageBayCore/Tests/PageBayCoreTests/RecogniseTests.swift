@@ -114,7 +114,7 @@ import Testing
     }
 
     @Test func aProtectedScanStaysProtected() throws {
-        let locked = try samples.runner().run(Job(sources: [Source(path: samples.scan("s.pdf").path)], action: .setPassword("open me"))).files[0]
+        let locked = try samples.runner().run(Job(sources: [Source(path: samples.scan("s.pdf").path)], action: .lock(Lock(password: "open me")))).files[0]
         #expect(throws: Failure(.needsPassword)) { try recognise(URL(fileURLWithPath: locked)) }
         let result = try recognise(URL(fileURLWithPath: locked), password: "open me").files[0]
         #expect(PDFDocument(url: URL(fileURLWithPath: result))!.isLocked)

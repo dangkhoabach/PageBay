@@ -69,11 +69,7 @@ enum Pictures {
                 context.translateBy(x: place.minX, y: place.minY)
                 context.concatenate(turn(orientation, place.size))
                 let isTurned = orientation >= 5
-                // A JPEG keeps its own pixels; other kinds would be stored
-                // without compression, many times larger.
-                let isJPEG = CGImageSourceGetType(source) as String? == UTType.jpeg.identifier
-                let kept = isJPEG ? withoutNotes(file) : (image.bitsPerPixel == 1 || isDrawing(source) ? image : nil)
-                context.draw(kept ?? jpeg(image) ?? image,
+                context.draw(stored(image, of: source, file),
                              in: CGRect(x: 0, y: 0, width: isTurned ? place.height : place.width, height: isTurned ? place.width : place.height))
                 context.endPage()
             }
@@ -83,6 +79,23 @@ enum Pictures {
         return pictures.count
     }
 
+    /// The picture as it goes into a PDF. A JPEG keeps its own pixels; other
+    /// kinds would be stored without compression, many times larger.
+    private static func stored(_ image: CGImage, of source: CGImageSource, _ file: URL) -> CGImage {
+        let isJPEG = CGImageSourceGetType(source) as String? == UTType.jpeg.identifier, isClear = ![.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
+        let kept = isJPEG ? withoutNotes(file) : (image.bitsPerPixel == 1 || isClear || isDrawing(source) ? image : nil)
+        return kept ?? jpeg(image) ?? image
+    }
+
+    /// A picture for a page that is there already, and what turns it upright
+    /// in a square of one.
+    static func open(_ path: String) throws -> (image: CGImage, size: CGSize, turn: CGAffineTransform) {
+        let file = URL(fileURLWithPath: path)
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw Failure(.notAnImage) }
+        let orientation = (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])?[kCGImagePropertyOrientation] as? Int ?? 1
+        return (stored(image, of: source, file), orientation >= 5 ? CGSize(width: image.height, height: image.width) : CGSize(width: image.width, height: image.height), turn(orientation, CGSize(width: 1, height: 1)))
+    }
+
     /// The same JPEG without what the camera wrote about it, such as where the
     /// photo was taken: a PDF would carry all of it along, unseen.
     private static func withoutNotes(_ file: URL) -> CGImage? {
@@ -90,9 +103,17 @@ enum Pictures {
         var kept = Data([0xFF, 0xD8]), index = 2
         while index + 4 <= bytes.count, bytes[index] == 0xFF {
             let marker = bytes[index + 1]
-            // The picture itself starts here and runs to the end.
+            // The picture itself starts here. What follows its end is a second
+            // one or a film, with notes of its own.
             if marker == 0xDA {
-                kept += bytes[index...]
+                var end = index
+                while end + 1 < bytes.count, bytes[end] != 0xFF || bytes[end + 1] != 0xD9 {
+                    // Between the scans of a picture are more parts like those
+                    // before it; in a scan the byte is followed by these.
+                    let isPart = end + 3 < bytes.count && bytes[end] == 0xFF && bytes[end + 1] != 0 && bytes[end + 1] != 0xFF && !(0xD0...0xD7).contains(bytes[end + 1])
+                    end += isPart ? 2 + (Int(bytes[end + 2]) << 8 | Int(bytes[end + 3])) : 1
+                }
+                kept += bytes[index..<min(end + 2, bytes.count)]
                 guard let provider = CGDataProvider(data: kept as CFData) else { return nil }
                 return CGImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
             }

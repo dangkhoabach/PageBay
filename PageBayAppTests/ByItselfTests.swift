@@ -140,7 +140,7 @@ import Testing
         let parts = try await ShortcutWork.split(joined, every: 2)
         #expect(parts.map { PDFDocument(data: $0.data)?.pageCount } == [2, 2, 1] && parts.map(\.filename) == ["Two (1).pdf", "Two (2).pdf", "Two (3).pdf"])
 
-        let locked = try await ShortcutWork.each([one], [.setPassword("secret")])
+        let locked = try await ShortcutWork.each([one], [.lock(Lock(password: "secret"))])
         #expect(PDFDocument(data: locked[0].data)?.isLocked == true)
         await #expect(throws: ShortcutFailure.self) { try await ShortcutWork.each(locked, [.removePassword], password: "wrong") }
         await #expect(throws: ShortcutFailure.self) { try await ShortcutWork.join(locked) }

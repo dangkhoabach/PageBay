@@ -172,7 +172,7 @@ struct CompressView: View {
                 SkeletonBlock(width: 90, height: 12).skeleton()
             }
         } content: { facts in
-            if facts.isSigned { Notice(text: "Any change breaks the digital signature. The original stays as it is; only the new file loses it.") }
+            if facts.isSigned { SignedNotice() }
             if isSmall, limit == nil {
                 Text("Nothing in it can get smaller without harm, so it stays as it is.").font(.system(size: 12.5)).foregroundStyle(Theme.secondaryText)
             } else {

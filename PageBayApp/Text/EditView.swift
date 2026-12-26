@@ -1,10 +1,14 @@
+import Combine
 import PageBayCore
 import SwiftUI
 
-/// Words of a PDF changed on the page itself, with the fonts it has.
+/// Words and pictures of a PDF changed on the page itself.
 struct EditView: View {
     private let shelf = FileShelf.shared, queue = WorkQueue.shared, stage = Stage.shared, navigation = Navigation.shared
     @Bindable private var work = TextEditing.shared
+
+    static let wantsToFind = PassthroughSubject<Void, Never>()
+    @FocusState private var isFinding: Bool
 
     private struct Wanted: Equatable { let added: Date?, page: Int }
 
@@ -16,14 +20,15 @@ struct EditView: View {
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
                         if stage.entry?.inspection?.isSigned == true {
-                            Notice(text: "Any change breaks the digital signature. The original stays as it is; only the new file loses it.").padding(.horizontal, 22)
+                            SignedNotice().padding(.horizontal, 22)
                         }
-                        PageStage(label: "The page. Click a paragraph to change it.", instead: version?.edits.isEmpty != false ? nil : version?.source, make: EditCanvas.init, update: update)
+                        PageStage(label: "The page. Click a paragraph to change it.", instead: version?.round.isEmpty != false ? nil : version?.source, make: EditCanvas.init, update: update)
                         if let item = queue.items.last(where: { $0.kind == .edit }) { WorkLine(item: item).barStyle() }
                     }
                     SideColumn {
                         if let entry = stage.entry, entry.inspection != nil {
                             words
+                            replacing(entry)
                             writing
                             warnings(entry)
                             list(entry)
@@ -36,6 +41,7 @@ struct EditView: View {
         .task(id: Wanted(added: stage.entry.flatMap { $0.inspection == nil ? nil : $0.added }, page: stage.page)) {
             if let entry = stage.entry, entry.inspection != nil { await work.load(entry, page: stage.page) }
         }
+        .onChange(of: stage.entry.flatMap { $0.inspection == nil ? nil : $0.added }) { work.search() }
         .toolbar {
             ToolbarGap()
             ToolbarItem(placement: .primaryAction) { AddButton() }
@@ -63,6 +69,10 @@ struct EditView: View {
         // Before the ways to the new page: what is open belongs to the old.
         canvas.show(version, key: AnyHashable([AnyHashable(entry.added), AnyHashable(page)]), isBusy: work.isBusy, writesAnywhere: work.writesAnywhere)
         canvas.onEdit = { work.change($0, on: entry, page: page) }
+        canvas.onPictures = { work.change($0, on: entry, page: page) }
+        canvas.onPicture = { if work.picture != $0 { work.picture = $0 } }
+        canvas.filesOfPictures = { work.files(of: $0) }
+        canvas.onFiles = { navigation.receive($0) }
         canvas.onDraft = { if work.hasDraft != $0 { work.hasDraft = $0 } }
         canvas.onStyle = { style, alignment in
             if work.style != style { work.style = style }
@@ -106,10 +116,12 @@ struct EditView: View {
                 }
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+        } else if let picture = work.picture {
+            PictureCard(picture: picture, size: version?.size ?? .zero)
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Click a paragraph to change it").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
-                Text("Drag it to move it. A click beside it or Esc puts the new words on the page, and ⌘Z takes them back.").font(.system(size: 12.5)).foregroundStyle(Theme.secondaryText)
+                Text("Click a paragraph or a picture").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+                Text("Type to change a paragraph, or drag it elsewhere. A click beside it or Esc puts the new words on the page, and ⌘Z takes them back.").font(.system(size: 12.5)).foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
@@ -126,10 +138,69 @@ struct EditView: View {
         work.canvas?.apply { $0.ink = [new.redComponent, new.greenComponent, new.blueComponent].map { (Double($0) * 1000).rounded() / 1000 } }
     }
 
+    // MARK: - Finding and replacing
+
+    private func replacing(_ entry: FileShelf.Entry) -> some View {
+        let matches = work.matches, open = matches.count { !$0.isLocked }, crowded = work.crowded(of: entry)
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text("Find and replace").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                if work.isSearching { ProgressView().controlSize(.mini) } else if !work.wanted.isEmpty { Text(matches.isEmpty ? "Not found" : "\(matches.count) places").font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.muted) }
+            }
+            TextField("Find", text: $work.wanted, prompt: Text("Find")).accessibilityLabel(Text("Find")).fieldStyle().focused($isFinding)
+            TextField("Replace with", text: $work.replacement, prompt: Text("Replace with")).accessibilityLabel(Text("Replace with")).fieldStyle()
+            Toggle("Whole words", isOn: $work.wholeWords).toggleStyle(.checkbox).font(.system(size: 12.5)).foregroundStyle(Theme.text)
+            if !matches.isEmpty {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 1) { ForEach(Array(matches.enumerated()), id: \.offset) { _, match in place(match) } }
+                }
+                .frame(maxHeight: 190).fixedSize(horizontal: false, vertical: matches.count < 4).padding(.horizontal, -8)
+            }
+            HStack(spacing: 10) {
+                Button(open > 0 ? "Replace All \(open)" : "Replace All") {
+                    Task {
+                        await work.settle()
+                        work.replace()
+                    }
+                }
+                .sideButton().disabled(open == 0 || work.isBusy)
+                if let progress = work.progress { Text("Page \(progress.done + 1) of \(progress.total)").font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.muted) }
+            }
+            if !crowded.isEmpty { warning(Text("The new words run into others on page \(PageRanges.text(crowded).replacingOccurrences(of: ",", with: ", ")).")) }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+        .onReceive(Self.wantsToFind) { isFinding = true }
+    }
+
+    private func place(_ match: Occurrence) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            (Text(verbatim: match.before) + Text(verbatim: match.words).bold().foregroundColor(Theme.accentText) + Text(verbatim: match.after)).font(.system(size: 12)).foregroundStyle(Theme.text).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+            Text(match.page, format: .number).font(.system(size: 11.5)).monospacedDigit().foregroundStyle(Theme.muted)
+            Button("Replace this one", systemImage: "arrow.2.squarepath") {
+                stage.turn(to: match.page)
+                work.replace(match)
+            }
+            .labelStyle(.iconOnly).buttonStyle(.borderless).help("Replace this one").disabled(match.isLocked || work.isBusy)
+        }
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .background(match.page == stage.page ? Theme.selection.opacity(0.5) : .clear, in: RoundedRectangle(cornerRadius: 7)).contentShape(Rectangle())
+        .onTapGesture {
+            stage.turn(to: match.page)
+            work.canvas?.light(match.block)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
     private var writing: some View {
         VStack(alignment: .leading, spacing: 6) {
             Toggle("New text where I click", isOn: $work.writesAnywhere).toggleStyle(.checkbox).font(.system(size: 13)).foregroundStyle(Theme.text)
             Text("Also for papers with lines to fill in that are not real form boxes.").font(.system(size: 12.5)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
+            Button("Add a Picture…") {
+                DispatchQueue.main.async { if let file = Panels.choosePicture().flatMap(work.keep) { work.canvas?.hand.add([file]) } }
+            }
+            .sideButton().disabled(work.isBusy || version == nil).padding(.top, 4)
+            Text("Or drop one on the page, or paste it.").font(.system(size: 12.5)).foregroundStyle(Theme.secondaryText)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
     }

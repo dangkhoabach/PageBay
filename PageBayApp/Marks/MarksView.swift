@@ -7,6 +7,9 @@ struct MarksView: View {
     @Bindable private var store = SettingsStore.shared
     /// Pictures that were opened; nil for one that could not be.
     @State private var images: [Wanted: CGImage?] = [:]
+    @State private var isFooter = true
+    @State private var isSigning = false
+    private let signatures = SignatureBox.shared
     private let shelf = FileShelf.shared, queue = WorkQueue.shared, stage = Stage.shared
 
     private struct Wanted: Hashable { let path: String, isCutOut: Bool }
@@ -14,18 +17,19 @@ struct MarksView: View {
     var body: some View {
         Group {
             if shelf.entries.isEmpty {
-                EmptyPage(title: "Drop PDFs or folders here", words: "Number the pages, write DRAFT across them or put your signature where it belongs. The originals stay as they are.")
+                EmptyPage(title: "Drop PDFs or folders here", words: "Number the pages, give them a header or a footer, write DRAFT across them or put your signature where it belongs. The originals stay as they are.")
             } else {
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
                         if stage.entry?.inspection?.isSigned == true {
-                            Notice(text: "Any change breaks the digital signature. The original stays as it is; only the new file loses it.").padding(.horizontal, 22)
+                            SignedNotice().padding(.horizontal, 22)
                         }
                         PageStage(label: "The page with its marks", make: MarkCanvas.init, update: update)
                         if let item = queue.items.last(where: { $0.kind == .mark }) { WorkLine(item: item).barStyle() }
                     }
                     SideColumn {
                         numbers
+                        edges
                         watermark
                         signature
                     }
@@ -33,6 +37,7 @@ struct MarksView: View {
             }
         }
         .takesFiles()
+        .sheet(isPresented: $isSigning) { SignatureSheet { use($0) } }
         .task(id: wanted) {
             for picture in wanted where images[picture] == nil {
                 images[picture] = await Task.detached { MarkPicture.open(picture.path, isCutOut: picture.isCutOut) }.value
@@ -57,7 +62,7 @@ struct MarksView: View {
     /// "Only this page" is about the document in front, and no other.
     static func jobs(for entries: [FileShelf.Entry], _ settings: MarkSettings, shown: UUID?, page: Int) -> [WorkQueue.Item] {
         entries.compactMap { entry in
-            let marks = settings.marks(for: entry.inspection?.pages.count ?? 0, shown: entry.id == shown ? page : nil)
+            let marks = settings.marks(for: entry.inspection?.pages.count ?? 0, shown: entry.id == shown ? page : nil, file: entry.url.deletingPathExtension().lastPathComponent, date: StampChoice.today)
             return marks.isEmpty ? nil : .init(kind: .mark, title: entry.name, sources: [entry.source], steps: [.mark(marks)])
         }
     }
@@ -73,7 +78,7 @@ struct MarksView: View {
     private func image(of picture: Mark.Picture) -> CGImage? { image(Wanted(path: picture.path, isCutOut: picture.isCutOut)) }
 
     private func update(_ canvas: MarkCanvas) {
-        let list = marks.marks(for: stage.count, shown: stage.page)
+        let list = marks.marks(for: stage.count, shown: stage.page, file: stage.entry?.url.deletingPathExtension().lastPathComponent ?? "", date: StampChoice.today)
         (canvas.page, canvas.count) = (stage.page, stage.count)
         // The marks go by the page's shape, whatever its size.
         canvas.size = CGSize(width: 595, height: 595 / max(0.01, canvas.shape))
@@ -120,6 +125,47 @@ struct MarksView: View {
 
     private func sample(_ format: String) -> String { format.replacingOccurrences(of: "{n}", with: "3").replacingOccurrences(of: "{total}", with: "12") }
 
+    // MARK: - Header and footer
+
+    private var edges: some View {
+        MarkCard(symbol: "rectangle.topthird.inset.filled", title: "Header and footer", isOn: $store.settings.marks.hasEdges) {
+            Picker("Edge", selection: $isFooter) {
+                Text("Header").tag(false)
+                Text("Footer").tag(true)
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            ForEach(isFooter ? [Mark.Numbers.Position.bottomLeft, .bottomCenter, .bottomRight] : [.topLeft, .topCenter, .topRight], id: \.self) { place in
+                let text = Binding(get: { marks.edges.texts[place] ?? "" }, set: { store.settings.marks.edges.texts[place] = $0.isEmpty ? nil : $0 })
+                HStack(spacing: 6) {
+                    TextField(place.title, text: text, prompt: Text(place.title)).accessibilityLabel(Text(place.title)).fieldStyle()
+                    Menu {
+                        ForEach([("{n}", "Page number"), ("{total}", "Number of pages"), ("{date}", "Today's date"), ("{file}", "Name of the file")] as [(String, LocalizedStringKey)], id: \.0) { token, title in
+                            Button(title) { text.wrappedValue += token }
+                        }
+                    } label: { Image(systemName: "plus") }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Put in what changes").accessibilityLabel(Text("Put in what changes"))
+                }
+            }
+            if marks.hasNumbers, marks.edges.texts[marks.numbers.position] != nil { note("The page numbers stand in the same place.") }
+            row("On") {
+                Picker("On", selection: $store.settings.marks.edges.pages) {
+                    Text("Every page").tag(Mark.Edges.Pages.all)
+                    Text("Pages 1, 3, 5…").tag(Mark.Edges.Pages.odd)
+                    Text("Pages 2, 4, 6…").tag(Mark.Edges.Pages.even)
+                }
+            }
+            row("Size") {
+                Picker("Size", selection: $store.settings.marks.edges.size) {
+                    Text("Small").tag(9.0)
+                    Text("Normal").tag(11.0)
+                    Text("Large").tag(14.0)
+                }
+            }
+            row("Starts with") { NumberField(title: "Starts with", value: $store.settings.marks.edges.first, range: 0...1_000_000) }
+            row("Pages without, at the start") { NumberField(title: "Pages without, at the start", value: $store.settings.marks.edges.skipped, range: 0...10000) }
+        }
+    }
+
     // MARK: - Watermark
 
     private var watermark: some View {
@@ -158,7 +204,14 @@ struct MarksView: View {
 
     private var signature: some View {
         MarkCard(symbol: "signature", title: "Signature", isOn: $store.settings.marks.hasSignature) {
-            picker($store.settings.marks.signature)
+            if !signatures.files.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) { ForEach(Array(signatures.files.enumerated()), id: \.element) { index, file in kept(file, index + 1) } }.padding(1)
+                }
+                .scrollIndicators(.never)
+            }
+            Button("Draw or Type One…") { isSigning = true }.sideButton()
+            if !signatures.holds(marks.signature.path) { picker($store.settings.marks.signature) }
             if !marks.signature.path.isEmpty {
                 row("On") {
                     Picker("On", selection: Binding(get: { marks.signedPages }, set: {
@@ -171,12 +224,34 @@ struct MarksView: View {
                     }
                 }
                 slider("Size", $store.settings.marks.signature.width, MarkCanvas.widths)
-                Toggle(isOn: $store.settings.marks.signature.isCutOut) { Text("Leave its paper behind").font(.system(size: 13)).foregroundStyle(Theme.text) }
-                    .toggleStyle(.checkbox)
+                if !signatures.holds(marks.signature.path) {
+                    Toggle(isOn: $store.settings.marks.signature.isCutOut) { Text("Leave its paper behind").font(.system(size: 13)).foregroundStyle(Theme.text) }.toggleStyle(.checkbox)
+                }
                 note("Drag it into place on the page. The arrow keys move it bit by bit.")
                 if marks.signedPages == .shown, shelf.ready.count > 1, let entry = stage.entry { note("Goes only on “\(entry.name)”, page \(stage.page).") }
             }
             note("This is a picture of a signature. It does not prove who signed, as a digital signature does.")
+        }
+    }
+
+    private func use(_ file: URL) {
+        store.settings.marks.signature.path = file.path
+        store.settings.marks.hasSignature = true
+    }
+
+    /// One made earlier: a click takes it.
+    private func kept(_ file: URL, _ number: Int) -> some View {
+        let isOn = marks.signature.path == file.path
+        return Button { isOn ? store.settings.marks.signature.path = "" : use(file) } label: {
+            KeptSignature(file: file).frame(width: 92, height: 46).background(.white, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(isOn ? Theme.accentText : Theme.strongLine, lineWidth: isOn ? 2 : 1))
+        }
+        .buttonStyle(.plain).accessibilityLabel(Text("Signature \(number)")).accessibilityAddTraits(isOn ? .isSelected : [])
+        .contextMenu {
+            Button("Delete This Signature") {
+                if isOn { store.settings.marks.signature.path = "" }
+                signatures.forget(file)
+            }
         }
     }
 

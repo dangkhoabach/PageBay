@@ -27,7 +27,7 @@ final class FormCanvas: PageCanvas, NSTextViewDelegate {
             if key != self.key {
                 let boxes = form.fields.flatMap { field in field.places.indices.map { Box(spot: FormSpot(field: field.id, place: $0), field: field, place: field.places[$0]) } }
                 all = boxes.enumerated().sorted { ($0.element.place.page, $0.offset) < ($1.element.place.page, $1.offset) }.map(\.element)
-                order = all.filter { !$0.field.isLocked }
+                order = all.filter { !$0.field.isClosed }
             }
             here = all.filter { $0.place.page == page }
             (self.key, self.page, self.values) = (key, page, values)
@@ -62,7 +62,7 @@ final class FormCanvas: PageCanvas, NSTextViewDelegate {
             context.concatenate(FieldPainter.transform(box.place, on: paper.size))
             FieldPainter.draw(box.field, box.place, writer != nil && box.spot == spot ? [] : values, in: context)
             context.restoreGState()
-            guard !box.field.isLocked else { continue }
+            guard !box.field.isClosed else { continue }
             context.saveGState()
             context.setBlendMode(.multiply)
             context.setFillColor(CGColor(srgbRed: 0.86, green: 0.91, blue: 0.98, alpha: 1))
@@ -90,7 +90,7 @@ final class FormCanvas: PageCanvas, NSTextViewDelegate {
     }
 
     override func resetCursorRects() {
-        for box in here where !box.field.isLocked {
+        for box in here where !box.field.isClosed {
             let isText = if case .text = box.field.kind { true } else { false }
             addCursorRect(place(box.place.box).intersection(bounds), cursor: isText ? .iBeam : .pointingHand)
         }
@@ -101,7 +101,7 @@ final class FormCanvas: PageCanvas, NSTextViewDelegate {
     override func mouseDown(with event: NSEvent) {
         let place = convert(event.locationInWindow, from: nil), point = share(place)
         // The smaller one of two that lie on each other.
-        let hit = image == nil ? nil : here.filter { !$0.field.isLocked && $0.place.box.contains(point) }.min { $0.place.box.width * $0.place.box.height < $1.place.box.width * $1.place.box.height }
+        let hit = image == nil ? nil : here.filter { !$0.field.isClosed && $0.place.box.contains(point) }.min { $0.place.box.width * $0.place.box.height < $1.place.box.width * $1.place.box.height }
         go(to: hit?.spot)
         guard let hit else { return }
         if let writer { writer.text.setSelectedRange(NSRange(location: writer.text.characterIndexForInsertion(at: writer.text.convert(place, from: self)), length: 0)) } else { act(on: hit) }
@@ -339,11 +339,11 @@ final class FormCanvas: PageCanvas, NSTextViewDelegate {
             case .text(_, let isPassword, _): (.textField, isPassword ? "" : box.field.text(for: values))
             }
             let element = PageElement(role, Self.label(of: box.field), value: value, at: place(box.place.box), on: self) { [weak self] in
-                guard let self, !box.field.isLocked else { return }
+                guard let self, !box.field.isClosed else { return }
                 go(to: box.spot)
                 if writer == nil { act(on: box) }
             }
-            element.setAccessibilityEnabled(!box.field.isLocked)
+            element.setAccessibilityEnabled(!box.field.isClosed)
             return element
         }
     }

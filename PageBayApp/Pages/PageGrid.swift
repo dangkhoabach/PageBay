@@ -102,7 +102,9 @@ struct PageGrid: NSViewRepresentable {
         }
 
         private func fill(_ cell: PageCell, _ id: UUID) {
-            guard let (page, place) = pages[id], let (file, color) = files[page.file] else { return }
+            guard let (page, place) = pages[id] else { return }
+            if page.blank != nil { return cell.show(page, of: nil, at: place, color: .clear, width: width, showsName: showsNames) }
+            guard let (file, color) = files[page.file] else { return }
             cell.show(page, of: file, at: place, color: color, width: width, showsName: showsNames)
         }
 
@@ -219,6 +221,10 @@ final class PageCell: NSCollectionViewItem {
 
     private(set) var pageID: UUID?
     private var shown: (source: Source, page: Int, pixels: Int)?
+    /// The whole page; what is left of it is what one sees.
+    private var whole: CGImage?
+    private var crop: CGRect?
+    private var blank: CGSize?
     private var drawing: Task<Void, Never>?
     private var turn = 0
     private var width = 96.0
@@ -284,22 +290,31 @@ final class PageCell: NSCollectionViewItem {
         didSet { tile.isChosen = highlightState == .forSelection || (isSelected && highlightState != .forDeselection) }
     }
 
-    func show(_ page: PageTable.Page, of file: PageTable.File, at place: Int, color: NSColor, width: Double, showsName: Bool) {
+    func show(_ page: PageTable.Page, of file: PageTable.File?, at place: Int, color: NSColor, width: Double, showsName: Bool) {
         let text = String(place + 1), isSame = pageID == page.id
         if number.stringValue != text { number.stringValue = text }
         name.isHidden = !showsName
-        if showsName { name.stringValue = file.name }
+        if showsName { name.stringValue = file?.name ?? "" }
         if fileColor != color {
             fileColor = color
             tile.effectiveAppearance.performAsCurrentDrawingAppearance { colour() }
         }
-        view.toolTip = showsName ? file.name : String(localized: "\(file.name), page \(page.number)", bundle: AppLocale.bundle)
-        view.setAccessibilityLabel(String(localized: "Page \(place + 1), from \(file.name)", bundle: AppLocale.bundle))
+        if let file {
+            view.toolTip = showsName ? file.name : String(localized: "\(file.name), page \(page.number)", bundle: AppLocale.bundle)
+            view.setAccessibilityLabel(String(localized: "Page \(place + 1), from \(file.name)", bundle: AppLocale.bundle))
+        } else {
+            view.toolTip = String(localized: "An empty page", bundle: AppLocale.bundle)
+            view.setAccessibilityLabel(String(localized: "Page \(place + 1), empty", bundle: AppLocale.bundle))
+        }
         pageID = page.id
+        if blank != page.blank || crop != page.crop {
+            (blank, crop) = (page.blank, page.crop)
+            set(whole)
+        }
 
         let scale = view.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
         let needed = width * 1.414 * scale, pixels = [180, 280, 420, 640, 960, 1360].first { Double($0) >= needed } ?? 1360
-        if shown?.source != file.source || shown?.page != page.number || shown?.pixels != pixels {
+        if let file, shown?.source != file.source || shown?.page != page.number || shown?.pixels != pixels {
             // Another size of the same page: the old picture stays until then.
             if shown?.source != file.source || shown?.page != page.number { set(nil) }
             shown = (file.source, page.number, pixels)
@@ -319,14 +334,18 @@ final class PageCell: NSCollectionViewItem {
     }
 
     private func set(_ image: CGImage?) {
-        paper.contents = image
+        whole = image
+        paper.contents = crop.flatMap { crop in
+            // From the top, as the rows of a picture are.
+            image.flatMap { $0.cropping(to: CGRect(x: crop.minX * Double($0.width), y: (1 - crop.maxY) * Double($0.height), width: crop.width * Double($0.width), height: crop.height * Double($0.height)).integral) }
+        } ?? image
         arrange(animated: false)
     }
 
     /// The paper has the shape of its page and fits the tile either way up.
     private func arrange(animated: Bool) {
         let image = paper.contents.map { $0 as! CGImage }
-        let shape = image.map { CGSize(width: $0.width, height: $0.height) } ?? CGSize(width: 1000, height: 1414)
+        let shape = image.map { CGSize(width: $0.width, height: $0.height) } ?? blank ?? CGSize(width: 1000, height: 1414)
         let isSideways = turn % 180 != 0, room = CGSize(width: width, height: (width * 1.414).rounded())
         let upright = isSideways ? CGSize(width: shape.height, height: shape.width) : shape
         let scale = min(room.width / upright.width, room.height / upright.height)
@@ -354,7 +373,7 @@ final class PageCell: NSCollectionViewItem {
         super.prepareForReuse()
         drawing?.cancel()
         pageID = nil
-        shown = nil
+        (shown, crop, blank) = (nil, nil, nil)
         set(nil)
     }
 }

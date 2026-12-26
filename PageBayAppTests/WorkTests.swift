@@ -50,6 +50,16 @@ import Testing
     }
 
     /// What qpdf complains about has to come through the sandbox too.
+    @Test func aSignatureThatDoesNotHoldIsNotDelivered() async throws {
+        let queue = queue(), file = folder.document("Hợp đồng", pages: 1)
+        var item = item(.sign, [file], .prepareSignature(SignatureRequest(name: "Ký")))
+        item.seal = { _ in }
+        queue.add([item])
+        try await finish(queue)
+        guard case .failed(let failure) = queue.items[0].state else { Issue.record("it was delivered"); return }
+        #expect(failure.code == .toolFailed && folder.names == ["Hợp đồng.pdf"])
+    }
+
     @Test func aFileBeyondRepairIsCalledDamaged() async throws {
         let queue = queue(), broken = folder.url.appendingPathComponent("broken.pdf")
         try Data("%PDF-1.7\nnothing else".utf8).write(to: broken)
@@ -60,7 +70,7 @@ import Testing
 
     @Test func aLockedFileIsAskedForAndThenDone() async throws {
         let queue = queue(), file = folder.document("Secret", pages: 1), locked = folder.url.appendingPathComponent("Locked.pdf")
-        queue.add([item(.lock, [file], .setPassword("open sesame"), to: .file(locked))])
+        queue.add([item(.lock, [file], .lock(Lock(password: "open sesame")), to: .file(locked))])
         try await finish(queue)
         queue.add([item(.unlock, [locked], .removePassword)])
         try await finish(queue)
@@ -70,7 +80,7 @@ import Testing
         let open = folder.url.appendingPathComponent(try #require(files(queue.items[1])?.first))
         #expect(PDFDocument(url: open)?.isLocked == false)
         // Its own name for a locked copy goes when the password does.
-        queue.add([item(.lock, [file], .setPassword("open sesame"))])
+        queue.add([item(.lock, [file], .lock(Lock(password: "open sesame")))])
         try await finish(queue)
         let copy = folder.url.appendingPathComponent(try #require(files(queue.items[2])?.first))
         queue.add([WorkQueue.Item(kind: .unlock, title: "", sources: [Source(path: copy.path, password: "open sesame")], steps: [.removePassword])])
@@ -86,9 +96,18 @@ import Testing
         #expect(folder.names == ["Report.pdf"])
         #expect(try Data(contentsOf: file) != before)
         // A locked copy is another document: the original stays.
-        queue.add([item(.lock, [file], .setPassword("abc"))])
+        queue.add([item(.lock, [file], .lock(Lock(password: "abc")))])
         try await finish(queue)
         #expect(folder.names == ["Report (\(WorkQueue.Kind.lock.note)).pdf", "Report.pdf"])
+    }
+
+    /// Whatever Settings say about originals: these are other documents.
+    @Test func exportsStandBesideTheOriginal() async throws {
+        let queue = queue { $0.replacesOriginals = true }, file = folder.document("Bảng giá", pages: 1), before = try Data(contentsOf: file)
+        queue.add(ExportFormat.allCases.map { item($0.kind, [file], Settings().export($0)) })
+        try await finish(queue)
+        #expect(queue.items.compactMap(files).joined().sorted() == ["Bảng giá.docx", "Bảng giá.html", "Bảng giá.md", "Bảng giá.xlsx"])
+        #expect(try Data(contentsOf: file) == before)
     }
 
     @Test func severalResultsGetAFolderOrTheChosenOne() async throws {

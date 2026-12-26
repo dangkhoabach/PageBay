@@ -12,18 +12,6 @@ import Testing
         URL(fileURLWithPath: try #require(try samples.runner().run(Job(sources: [Source(path: file.path)], action: .word(languages: languages, fixTones: !languages.isEmpty))).files.first))
     }
 
-    private func part(_ name: String, of file: URL) throws -> String {
-        let tool = Process(), pipe = Pipe()
-        tool.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
-        tool.arguments = ["-p", file.path, name]
-        tool.standardOutput = pipe
-        try tool.run()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        tool.waitUntilExit()
-        #expect(tool.terminationStatus == 0)
-        return String(decoding: data, as: UTF8.self)
-    }
-
     private func paper(isScan: Bool) -> URL {
         samples.page("paper.pdf", isScan: isScan) { context in
             Samples.write("QUY CHẾ LÀM VIỆC", 220, 770, "TimesNewRomanPS-BoldMT", 14, in: context)
@@ -46,17 +34,17 @@ import Testing
         }
         let title = try #require(font("QUY CHẾ")), body = try #require(font("Bên A")), last = try #require(font("Hai bên cam"))
         #expect(title.fontDescriptor.symbolicTraits.contains(.bold) && !body.fontDescriptor.symbolicTraits.contains(.bold) && last.fontDescriptor.symbolicTraits.contains(.italic))
-        let size = try #require(try part("word/styles.xml", of: file).firstMatch(of: /ascii="Times New Roman".*?<w:sz w:val="(\d+)"/)).1
+        let size = try #require(try Samples.part("word/styles.xml", of: file).firstMatch(of: /ascii="Times New Roman".*?<w:sz w:val="(\d+)"/)).1
         #expect(abs(Double(size)! / 2 - 13) <= (isScan ? 0.5 : 0))
         let cell = string.range(of: "Đổ bê tông lót"), style = try #require(text.attribute(.paragraphStyle, at: cell.location, effectiveRange: nil) as? NSParagraphStyle)
         let place = try #require(style.textBlocks.first as? NSTextTableBlock)
         #expect(place.startingRow == 2 && place.startingColumn == 1 && place.table.numberOfColumns == 3)
         // No picture of the page is left in the file.
-        #expect(try !part("word/document.xml", of: file).contains("<w:drawing"))
+        #expect(try !Samples.part("word/document.xml", of: file).contains("<w:drawing"))
     }
 
     @Test func aHeaderIsWrittenOnceAndPagesFollow() throws {
-        let one = samples.text("a.pdf", pages: 3, title: "Trang"), text = try convert(one), words = try part("word/document.xml", of: text)
+        let one = samples.text("a.pdf", pages: 3, title: "Trang"), text = try convert(one), words = try Samples.part("word/document.xml", of: text)
         for page in 1...3 { #expect(words.contains("Trang page \(page)")) }
         #expect(words.components(separatedBy: "độc lập, tự do, hạnh phúc").count == 4)
     }
@@ -92,7 +80,7 @@ import Testing
             context.endPage()
         }
         context.closePDF()
-        let word = try convert(file), body = try part("word/document.xml", of: word), header = try part("word/header1.xml", of: word)
+        let word = try convert(file), body = try Samples.part("word/document.xml", of: word), header = try Samples.part("word/header1.xml", of: word)
         #expect(body.contains("hoạt động ở mức gia tốc nhỏ hơn hoặc bằng 15 g và có một"))
         #expect(body.components(separatedBy: "<w:tr>").count == 5 && !body.contains("<w:cantSplit/>"))
         #expect(header.contains(" PAGE ") && body.components(separatedBy: "<w:titlePg/>").count == 3)
@@ -103,7 +91,15 @@ import Testing
     @Test(.timeLimit(.minutes(1))) func aPageWithoutASizeEndsToo() throws {
         let file = samples.raw("empty.pdf", ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R 6 0 R]/Count 2>>", "<</Type/Page/Parent 2 0 R/MediaBox[0 0 0 0]/Contents 4 0 R/Resources<</Font<</F 5 0 R>>>>>>",
                                              Samples.stream("", "BT /F 12 Tf 72 700 Td (Hello there) Tj ET"), "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>", "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F 5 0 R>>>>>>"])
-        #expect(try part("word/document.xml", of: convert(file)).contains("Hello there"))
+        #expect(try Samples.part("word/document.xml", of: convert(file)).contains("Hello there"))
+    }
+
+    /// The text begins higher than any margin, below a header on other pages.
+    @Test func wordsAtTheEdgeOfThePaperAreNoTrouble() throws {
+        let words = (1...4).map { Samples.stream("", "BT /F 12 Tf 72 \($0 == 1 ? 830 : 826) Td (\($0 == 1 ? "Beginning" : "A header over all")) Tj 0 -14 Td (Words of page \($0)) Tj ET") }
+        let file = samples.raw("edge.pdf", ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R 4 0 R 5 0 R 6 0 R]/Count 4/MediaBox[0 0 595 842]/Resources<</Font<</F 11 0 R>>>>>>"]
+            + (0..<4).map { "<</Type/Page/Parent 2 0 R/Contents \(7 + $0) 0 R>>" } + words + ["<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"])
+        #expect(try Samples.part("word/document.xml", of: convert(file)).contains("Words of page 1"))
     }
 
     /// Letters below each other are no line of a table, the sides of cells are.
@@ -131,12 +127,52 @@ import Testing
             context.draw(picture, in: CGRect(x: 72, y: 400, width: 200, height: 280))
         }
         let word = try convert(file)
-        #expect(try part("word/document.xml", of: word).contains("<w:drawing"))
-        #expect(try part("word/_rels/document.xml.rels", of: word).contains("media/"))
+        #expect(try Samples.part("word/document.xml", of: word).contains("<w:drawing"))
+        #expect(try Samples.part("word/_rels/document.xml.rels", of: word).contains("media/"))
     }
 
     /// Without a language to read it in.
     @Test func aScanThatIsNotReadIsAPicture() throws {
-        #expect(try part("word/document.xml", of: convert(samples.scan("s.pdf"))).contains("<w:drawing"))
+        #expect(try Samples.part("word/document.xml", of: convert(samples.scan("s.pdf"))).contains("<w:drawing"))
+    }
+
+    /// What people put on a page is on that of the Word file too, but not
+    /// notes that open on a click.
+    @Test func notesAreSeenWhereTheyWere() throws {
+        func look(_ words: String) -> String { Samples.stream("/Type/XObject/Subtype/Form/BBox[0 0 100 40]/Resources<</Font<</F 5 0 R>>>>", words) }
+        let file = samples.raw("notes.pdf", ["<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[11 0 R 14 0 R]/DR<</Font<</F 5 0 R>>>>>>>>", "<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 595 842]>>",
+            "<</Type/Page/Parent 2 0 R/Contents 4 0 R/Resources<</Font<</F 5 0 R>>>>/Annots[6 0 R 7 0 R 9 0 R 11 0 R 13 0 R 14 0 R]>>",
+            Samples.stream("", "BT /F 12 Tf 72 700 Td (Plain words and marked words here) Tj ET"), "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+            "<</Type/Annot/Subtype/Highlight/Rect[70 695 135 712]/QuadPoints[70 712 135 712 70 695 135 695]/C[1 1 0]>>",
+            "<</Type/Annot/Subtype/Stamp/Rect[300 500 400 540]/AP<</N 8 0 R>>>>", look("1 0 0 rg 0 0 100 40 re f"),
+            "<</Type/Annot/Subtype/FreeText/Rect[72 600 172 640]/AP<</N 10 0 R>>>>", look("BT /F 12 Tf 2 20 Td (Written over) Tj ET"),
+            "<</Type/Annot/Subtype/Widget/FT/Tx/T(a)/V(Filled in)/Rect[72 400 172 440]/AP<</N 12 0 R>>>>", look("BT /F 12 Tf 2 20 Td (Filled in) Tj ET"),
+            "<</Type/Annot/Subtype/Text/Rect[500 780 520 800]/Contents(A remark)/AP<</N 8 0 R>>>>",
+            "<</Type/Annot/Subtype/Stamp/F 2/Rect[300 300 400 340]/AP<</N 8 0 R>>>>"])
+        let words = try Samples.part("word/document.xml", of: convert(file))
+        #expect(words.contains("Written over") && words.contains("Filled in") && !words.contains("A remark"))
+        #expect(words.matches(of: /<w:shd w:val="clear" w:color="auto" w:fill="FFFF00"\/><\/w:rPr><w:t xml:space="preserve">([^<]*)/).map(\.1) == ["Plain words"], "\(words)")
+        // The stamp alone, 300 points from the left and 302 from the top.
+        let places = words.matches(of: /relativeFrom="page"><wp:posOffset>(\d+)/).map { Int($0.1)! / 12700 }
+        #expect(places == [300, 302], "\(places)")
+    }
+
+    /// Lines end where they did, also in another program.
+    @Test func linesBreakWhereTheyDid() throws {
+        let words = try Samples.part("word/document.xml", of: convert(paper(isScan: false))), body = try #require(words.firstMatch(of: /<w:p><w:pPr>((?:(?!<\/w:pPr>).)*)<\/w:pPr>(?:(?!<\/w:p>).)*Bên A giao/)).1
+        #expect(body.contains(/w:line="320" w:lineRule="(atLeast|exact)"/), "\(body)")
+        #expect(body.contains("w:right=") || words.contains("<w:spacing w:val="), "\(body)")
+    }
+
+    /// One table however many pages it goes over, with its head said once.
+    @Test func aTableOverThreePagesIsOne() throws {
+        let words = try Samples.part("word/document.xml", of: convert(samples.longTable("long.pdf")))
+        #expect(words.components(separatedBy: "<w:tbl>").count == 2 && words.components(separatedBy: "Số tiền").count == 2 && words.contains("<w:tblHeader/>"))
+    }
+
+    /// A sheet that was scanned with nothing on it keeps its page.
+    @Test func aPageThatIsAPictureStaysAPage() throws {
+        let words = try Samples.part("word/document.xml", of: convert(samples.scan("s.pdf", pages: 3)))
+        #expect(words.components(separatedBy: "<w:pageBreakBefore/>").count == 3 && words.components(separatedBy: "<wp:anchor").count == 4)
     }
 }

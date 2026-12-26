@@ -139,7 +139,7 @@ import Testing
     /// Two steps on a file that stays locked in between.
     @Test func aLockedFormStaysLocked() async throws {
         let queue = queue, file = paper(), locked = folder.url.appendingPathComponent("Khoá.pdf")
-        queue.add([WorkQueue.Item(kind: .lock, title: "x", sources: [Source(path: file.path)], steps: [.setPassword("open sesame")], destination: .file(locked))])
+        queue.add([WorkQueue.Item(kind: .lock, title: "x", sources: [Source(path: file.path)], steps: [.lock(Lock(password: "open sesame"))], destination: .file(locked))])
         for _ in 0..<600 where !queue.open.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
         shelf.add([locked])
         await shelf.settle(shelf.entries.map(\.id))
@@ -300,6 +300,39 @@ import Testing
     }
 
     /// Leaving the page, or the app's page, does not lose what was typed.
+    /// On every page in one step, and with one step back.
+    @Test func wordsAreReplacedInTheWholeDocument() async throws {
+        let entry = try await open([folder.document("Lease", pages: 4)])[0], stage = Stage(shelf: shelf), work = TextEditing(shelf: shelf, stage: stage, engine: Self.engine)
+        func search(_ words: String) async throws {
+            work.wanted = words
+            for _ in 0..<200 where work.isSearching { try await Task.sleep(for: .milliseconds(20)) }
+        }
+        func wait() async throws { for _ in 0..<400 where work.isBusy { try await Task.sleep(for: .milliseconds(20)) } }
+        try await search("lease")
+        #expect(work.matches.map(\.page) == [1, 2, 3, 4] && work.matches[0].words == "Lease")
+
+        work.replacement = "rental"
+        work.replace(work.matches[2])
+        try await wait()
+        #expect(work.matches.map(\.page) == [1, 2, 4] && work.changes(of: entry).map(\.page) == [3])
+        work.replace()
+        try await wait()
+        #expect(work.matches.isEmpty && work.changes(of: entry).map(\.page) == [1, 2, 3, 4] && work.progress == nil)
+
+        let file = try await results(of: work.jobs())[0], text = PDFDocument(url: file)?.string ?? ""
+        #expect(text.components(separatedBy: "Rental page").count == 5 && !text.contains("Lease"), "\(text)")
+
+        work.undo()
+        #expect(work.changes(of: entry).map(\.page) == [3] && work.matches.count == 3)
+        work.undo()
+        #expect(work.changes(of: entry).isEmpty && work.matches.count == 4 && !work.canUndo)
+        work.redo()
+        work.redo()
+        #expect(work.matches.isEmpty && !work.canRedo)
+        try await search("")
+        #expect(work.matches.isEmpty)
+    }
+
     @Test func whatIsTypedIsKeptWhenOneGoesElsewhere() async throws {
         let entry = try await open([folder.document("Thư", pages: 2)])[0], stage = Stage(shelf: shelf), work = TextEditing(shelf: shelf, stage: stage, engine: Self.engine)
         let canvas = EditCanvas(), hand = MarksTests.Hand(canvas)

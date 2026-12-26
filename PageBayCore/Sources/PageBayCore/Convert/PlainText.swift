@@ -11,7 +11,7 @@ extension Workspace {
             try autoreleasepool {
                 guard let document = PDFDocument(url: file.url) else { throw Failure(.damaged) }
                 for index in start..<min(start + 100, file.pageCount) {
-                    let lines = (document.page(at: index)?.string ?? "").precomposedStringWithCanonicalMapping.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+                    let lines = MacFault.mended((document.page(at: index)?.string ?? "").precomposedStringWithCanonicalMapping).split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
                     pages.append(lines.map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
                     progress(index + 1, file.pageCount)
                 }

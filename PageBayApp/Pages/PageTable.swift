@@ -20,11 +20,18 @@ final class PageTable {
     }
 
     struct Page: Identifiable, Equatable {
-        let id: UUID
+        var id: UUID
         let file: UUID
         /// In its file, from 1.
         let number: Int
         var turn = 0
+        /// What is left once its margins were cut: shares of the upright page
+        /// before that turn, from the lower left.
+        var crop: CGRect?
+        /// An empty page of this size, from no file at all.
+        var blank: CGSize?
+        /// Exactly as its file has it.
+        var isAsItCame: Bool { turn == 0 && crop == nil && blank == nil }
     }
 
     private struct Layout: Equatable {
@@ -158,6 +165,46 @@ final class PageTable {
         }
     }
 
+    /// A second one of each, right after it. The new ones are in hand then.
+    func duplicate(_ ids: Set<UUID>) {
+        var copies: Set<UUID> = []
+        change(arranging: true) { layout in
+            layout.pages = layout.pages.flatMap { page -> [Page] in
+                guard ids.contains(page.id) else { return [page] }
+                var copy = page
+                copy.id = UUID()
+                copies.insert(copy.id)
+                return [page, copy]
+            }
+        }
+        select(copies)
+    }
+
+    /// An empty page after the chosen ones, or at the end, as large as the one
+    /// before it.
+    func addBlank() async {
+        let before = chosen.last ?? pages.last
+        var size = CGSize(width: 595, height: 842)
+        if let before {
+            if let blank = before.blank { size = blank } else if let file = file(of: before), let real = await Thumbnails.shared.size(of: file.source, page: before.number) {
+                let crop = before.crop ?? CGRect(x: 0, y: 0, width: 1, height: 1), cut = CGSize(width: real.width * crop.width, height: real.height * crop.height)
+                size = before.turn % 180 == 0 ? cut : CGSize(width: cut.height, height: cut.width)
+            }
+        }
+        let new = Page(id: UUID(), file: UUID(), number: 0, blank: CGSize(width: (size.width * 100).rounded() / 100, height: (size.height * 100).rounded() / 100))
+        change(arranging: true) { layout in
+            layout.pages.insert(new, at: before.flatMap { before in layout.pages.firstIndex { $0.id == before.id } }.map { $0 + 1 } ?? layout.pages.endIndex)
+        }
+        select([new.id])
+    }
+
+    func crop(_ ids: Set<UUID>, to box: CGRect?) {
+        let whole = CGRect(x: 0, y: 0, width: 1, height: 1), box = box.map { $0.intersection(whole) }.flatMap { $0.width > 0.995 && $0.height > 0.995 ? nil : $0 }
+        change(arranging: true) { layout in
+            for index in layout.pages.indices where ids.contains(layout.pages[index].id) && layout.pages[index].blank == nil { layout.pages[index].crop = box }
+        }
+    }
+
     func remove(_ ids: Set<UUID>) {
         let next = pages.lastIndex { ids.contains($0.id) }.flatMap { last in pages[last...].first { !ids.contains($0.id) }?.id }
         change(arranging: true) { $0.pages.removeAll { ids.contains($0.id) } }
@@ -210,9 +257,10 @@ final class PageTable {
     func job(for pages: [Page]) -> (sources: [Source], action: Job.Action) {
         var used: [File] = []
         let picks = pages.compactMap { page -> PagePick? in
+            if let blank = page.blank { return PagePick(source: 0, page: 1, turn: page.turn, blank: blank) }
             guard let file = file(of: page) else { return nil }
             if !used.contains(where: { $0.id == file.id }) { used.append(file) }
-            return PagePick(source: used.firstIndex { $0.id == file.id }!, page: page.number, turn: page.turn)
+            return PagePick(source: used.firstIndex { $0.id == file.id }!, page: page.number, turn: page.turn, crop: page.crop)
         }
         // With more than one document, each has its part of the outline.
         let titles = used.map { JobRunner.isPicture($0.source.path) ? nil : ($0.name as NSString).deletingPathExtension }
