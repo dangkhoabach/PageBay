@@ -9,7 +9,7 @@ extension Workspace {
     func writeExcel(of file: OpenedPDF, to output: URL, progress: (Int, Int) -> Void) throws -> Bool {
         guard let stories = try stories(of: file, media: nil, progress: progress) else { return false }
         let zip = try ZipWriter(output)
-        try ExcelWriter(stories).write(to: zip, title: CGPDFDocument(file.url as CFURL)?.info?.string("Title") ?? "")
+        try ExcelWriter(stories).write(to: zip, title: file.title)
         try zip.close()
         return true
     }

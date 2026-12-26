@@ -13,8 +13,7 @@ extension Workspace {
             return "\(links.count - 1)"
         }
         guard let stories = try stories(of: file, media: add, progress: progress) else { return false }
-        let title = CGPDFDocument(file.url as CFURL)?.info?.string("Title") ?? ""
-        return try QPDF.write(WebWriter(stories, pictures: links).page(title: title), to: output)
+        return try QPDF.write(WebWriter(stories, pictures: links).page(title: file.title), to: output)
     }
 
     /// Makes a Markdown file of the words. Pictures cannot be in one.

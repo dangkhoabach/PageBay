@@ -8,8 +8,7 @@ extension Workspace {
     func writeWord(of file: OpenedPDF, to output: URL, progress: (Int, Int) -> Void) throws -> Bool {
         let zip = try ZipWriter(output), media = WordMedia(zip)
         guard let stories = try stories(of: file, media: media.add, progress: progress) else { return false }
-        let title = CGPDFDocument(file.url as CFURL)?.info?.string("Title")
-        try WordWriter(stories, media: media).write(to: zip, title: title ?? "")
+        try WordWriter(stories, media: media).write(to: zip, title: file.title)
         try zip.close()
         return true
     }

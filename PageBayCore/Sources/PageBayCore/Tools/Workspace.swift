@@ -82,6 +82,13 @@ public struct OpenedPDF: Sendable {
     /// The source with its password, when the file is protected.
     public let protection: Source?
 
+    /// The details go with the document, which they do not keep: it has to stay
+    /// until the title is copied.
+    var title: String {
+        guard let document = CGPDFDocument(url as CFURL) else { return "" }
+        return withExtendedLifetime(document) { document.info?.string("Title") ?? "" }
+    }
+
     /// Whether it is a PDF at all. The header may follow up to 1024 bytes of
     /// something else.
     public static func hasHeader(_ path: String) -> Bool {

@@ -23,6 +23,17 @@ struct WebTests {
         }
     }
 
+    /// The document may be gone before its title is read.
+    @Test func theTitleOfTheDocumentIsKept() throws {
+        let file = samples.url("titled.pdf"), context = try #require(CGContext(file as CFURL, mediaBox: nil, [kCGPDFContextTitle: "Kế hoạch 2027"] as CFDictionary))
+        context.beginPDFPage(nil)
+        Samples.write("Mở đầu", 72, 700, in: context)
+        context.endPDFPage()
+        context.closePDF()
+        #expect((0..<200).allSatisfy { _ in OpenedPDF(url: file, pageCount: 1, protection: nil).title == "Kế hoạch 2027" })
+        #expect(try convert(file, .web(languages: [], fixTones: false)).contains("<title>Kế hoạch 2027</title>"))
+    }
+
     @Test func aPageForABrowserHoldsAll() throws {
         let page = try convert(paper(Samples.picture(resolution: 100, colour: true, title: "x")), .web(languages: [], fixTones: false))
         #expect(page.contains("<html lang=\"vi\">") && page.contains("<title>QUY CHẾ LÀM VIỆC</title>") && page.contains(/<h1[^>]*>QUY CHẾ LÀM VIỆC<\/h1>/))
