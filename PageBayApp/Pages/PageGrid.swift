@@ -335,10 +335,14 @@ final class PageCell: NSCollectionViewItem {
 
     private func set(_ image: CGImage?) {
         whole = image
-        paper.contents = crop.flatMap { crop in
+        var shown = image
+        if let image, let crop {
+            let (width, height) = (CGFloat(image.width), CGFloat(image.height))
             // From the top, as the rows of a picture are.
-            image.flatMap { $0.cropping(to: CGRect(x: crop.minX * Double($0.width), y: (1 - crop.maxY) * Double($0.height), width: crop.width * Double($0.width), height: crop.height * Double($0.height)).integral) }
-        } ?? image
+            let part = CGRect(x: crop.minX * width, y: (1 - crop.maxY) * height, width: crop.width * width, height: crop.height * height)
+            shown = image.cropping(to: part.integral) ?? image
+        }
+        paper.contents = shown
         arrange(animated: false)
     }
 

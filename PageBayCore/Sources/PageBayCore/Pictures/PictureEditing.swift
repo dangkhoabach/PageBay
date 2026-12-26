@@ -235,7 +235,10 @@ struct Setup {
     /// A picture with nothing around it.
     func alone(_ words: Data) -> Data {
         let layers = marks.filter(\.isLayer)
-        return layers.reduce(Data()) { $0 + $1.words + Data("\n".utf8) } + levels.reduce(Data()) { $0 + $1.words } + words + Data(String(repeating: "\nEMC", count: layers.count).utf8)
+        var whole = Data()
+        for layer in layers { whole += layer.words + Data("\n".utf8) }
+        for level in levels { whole += level.words }
+        return whole + words + Data(String(repeating: "\nEMC", count: layers.count).utf8)
     }
 
     func closing(isDrawing: Bool) -> Data {

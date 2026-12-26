@@ -34,7 +34,9 @@ final class ZipWriter {
     /// The part both headers share. Every file is of 1 January 1980: the time
     /// says nothing here.
     private static func facts(of entry: (name: String, check: UInt32, packed: Int, size: Int, method: UInt16, offset: Int)) -> Data {
-        bytes(20 as UInt16) + bytes(0x0800 as UInt16) + bytes(entry.method) + bytes(0 as UInt16) + bytes(0x21 as UInt16) + bytes(entry.check) + bytes(UInt32(entry.packed)) + bytes(UInt32(entry.size)) + bytes(UInt16(entry.name.utf8.count)) + bytes(0 as UInt16)
+        let (first, last): ([UInt16], [UInt16]) = ([20, 0x0800, entry.method, 0, 0x21], [UInt16(entry.name.utf8.count), 0])
+        let sizes = [entry.check, UInt32(entry.packed), UInt32(entry.size)]
+        return Data(first.map(bytes).joined()) + Data(sizes.map(bytes).joined()) + Data(last.map(bytes).joined())
     }
 
     private static func bytes<Number: FixedWidthInteger>(_ number: Number) -> Data { withUnsafeBytes(of: number.littleEndian) { Data($0) } }

@@ -272,7 +272,11 @@ class StoryBook {
             own.top = usual(filled.map { page in page.size.height - page.items.map(\.box.maxY).max()! }, 0.3) ?? 72
             // A header can push the text down on all pages but the first.
             let firsts = alike.filter { ($0 == 0 || restarts.contains($0) || !isAlike(pages[$0 - 1].size, pages[$0].size)) && isBare($0) && !pages[$0].items.isEmpty }
-            let start = alike.contains { !running[$0].top.isEmpty } ? firsts.map { page in pages[page].size.height - pages[page].items.map(\.box.maxY).max()! }.filter { $0 >= max(18, own.top - 50) && $0 < own.top - 3 }.min() ?? own.top : own.top
+            var start = own.top
+            if alike.contains(where: { !running[$0].top.isEmpty }) {
+                let tops = firsts.map { page -> Double in pages[page].size.height - pages[page].items.map(\.box.maxY).max()! }
+                start = tops.filter { $0 >= max(18, own.top - 50) && $0 < own.top - 3 }.min() ?? own.top
+            }
             // The page with the longest text shows how much one holds, unless
             // something else stands there. Scans are not all cut alike.
             func rest(_ page: Int) -> Double { pages[page].size.height - (firsts.contains(page) ? start : own.top) - Self.length(of: pages[page]) }

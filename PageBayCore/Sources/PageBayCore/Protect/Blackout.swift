@@ -105,7 +105,11 @@ struct Blackout {
     /// common.
     static func touches(_ corners: [CGPoint], _ box: CGRect) -> Bool {
         let others = [CGPoint(x: box.minX, y: box.minY), CGPoint(x: box.maxX, y: box.minY), CGPoint(x: box.maxX, y: box.maxY), CGPoint(x: box.minX, y: box.maxY)]
-        let sides = [CGVector(dx: 1, dy: 0), CGVector(dx: 0, dy: 1)] + (0..<4).map { CGVector(dx: corners[$0].y - corners[($0 + 1) % 4].y, dy: corners[($0 + 1) % 4].x - corners[$0].x) }
+        var sides = [CGVector(dx: 1, dy: 0), CGVector(dx: 0, dy: 1)]
+        for number in 0..<4 {
+            let (here, next) = (corners[number], corners[(number + 1) % 4])
+            sides.append(CGVector(dx: here.y - next.y, dy: next.x - here.x))
+        }
         return sides.allSatisfy { side in
             let length = hypot(side.dx, side.dy)
             guard length > 1e-9 else { return true }

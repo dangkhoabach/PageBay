@@ -109,7 +109,7 @@ private struct CropFrame: View {
                         Path { $0.addRect(CGRect(origin: .zero, size: size)); $0.addRect(frame) }.fill(.black.opacity(0.45), style: FillStyle(eoFill: true))
                         Path { $0.addRect(frame) }.stroke(Color(red: 0.21, green: 0.33, blue: 0.54), lineWidth: 1.5)
                         ForEach(0..<8) { place in
-                            let x = [0, 0.5, 1, 1, 1, 0.5, 0, 0][place], y = [0, 0, 0, 0.5, 1, 1, 1, 0.5][place]
+                            let x: CGFloat = [0, 0.5, 1, 1, 1, 0.5, 0, 0][place], y: CGFloat = [0, 0, 0, 0.5, 1, 1, 1, 0.5][place]
                             Circle().fill(.white).overlay(Circle().strokeBorder(Color(red: 0.21, green: 0.33, blue: 0.54), lineWidth: 1.5)).frame(width: 10, height: 10)
                                 .position(x: frame.minX + x * frame.width, y: frame.minY + y * frame.height)
                         }

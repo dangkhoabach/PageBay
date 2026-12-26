@@ -99,7 +99,7 @@ final class Typesetter {
         func place(_ letter: Int) -> (x: Double, end: Double, y: Double)? {
             guard let glyph = old[letter].glyphs.first else { return nil }
             let origin = page.glyphs[glyph].origin.applying(turn)
-            return (origin.x, page.glyphs[glyph].end.applying(turn).x, origin.y)
+            return (x: Double(origin.x), end: Double(page.glyphs[glyph].end.applying(turn).x), y: Double(origin.y))
         }
         func put(_ line: Int, higher drop: Double, right: Double = 0) {
             for (index, letter) in old.enumerated() where letter.line == line {

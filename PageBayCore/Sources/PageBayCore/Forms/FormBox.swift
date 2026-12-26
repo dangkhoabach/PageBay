@@ -69,7 +69,8 @@ public struct FormBox: Codable, Equatable, Identifiable, Sendable {
         case .choice(let allowsOther): sort = .choice(allowsOther: allowsOther)
         case .list(let allowsSeveral): sort = .list(allowsSeveral: allowsSeveral)
         }
-        let values = value.map { values.isEmpty ? [] : [$0] } ?? maximum.map { most in values.map { String($0.prefix(most)) } } ?? values
+        var values = values
+        if let value { values = values.isEmpty ? [] : [value] } else if let maximum { values = values.map { String($0.prefix(maximum)) } }
         let place = FormField.Place(page: page, box: frame, value: value, reference: old?.place.reference ?? id, look: look, turn: leaning)
         return (FormField(id: old?.field.id ?? id, name: name, hint: hint, kind: sort, values: values, options: options, places: [place], isLocked: isLocked, isRequired: isRequired, maximum: maximum, rule: old?.field.rule), place)
     }
